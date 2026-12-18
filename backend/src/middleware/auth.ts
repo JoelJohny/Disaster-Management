@@ -13,6 +13,9 @@ export interface AuthUser {
   phone: string;
   district: string;
   approvalStatus: string | null;
+  /** Saved home or base location, if set. See originFor() in lib/geo.ts. */
+  homeLat?: number | null;
+  homeLng?: number | null;
 }
 
 declare global {
@@ -39,6 +42,10 @@ const PUBLIC: Array<{ method: string; path: RegExp }> = [
   { method: 'POST', path: /^\/auth\/logout$/ },
   { method: 'GET',  path: /^\/auth\/me$/ },      // returns { user: null } when signed out
   { method: 'GET',  path: /^\/health$/ },
+  // The registration form needs the district list before anyone has an account.
+  // Lookup data only — categories, districts, skills and the public disaster
+  // declaration. No personal data, and no per-user rows.
+  { method: 'GET',  path: /^\/reference$/ },
 ];
 
 const isPublic = (method: string, path: string) =>
@@ -54,7 +61,7 @@ export async function loadUser(req: Request): Promise<AuthUser | undefined> {
 
   const row = await q1<any>(
     `SELECT u.id, u.role, u.full_name, u.email, u.phone, u.district,
-            u.is_active, u.token_version, vp.approval_status
+            u.is_active, u.token_version, u.home_latitude, u.home_longitude, vp.approval_status
        FROM users u
        LEFT JOIN volunteer_profiles vp ON vp.user_id = u.id
       WHERE u.id = ?`,
@@ -74,6 +81,8 @@ export async function loadUser(req: Request): Promise<AuthUser | undefined> {
     phone: row.phone,
     district: row.district,
     approvalStatus: row.approval_status ?? null,
+    homeLat: row.home_latitude != null ? Number(row.home_latitude) : null,
+    homeLng: row.home_longitude != null ? Number(row.home_longitude) : null,
   };
 }
 

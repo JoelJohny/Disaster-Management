@@ -59,5 +59,88 @@
         {{ busy() ? 'Saving…' : 'Save changes' }}
       </button>
     </form>
+
+    @if (usesHome) {
+      <section class="mt-5 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        <h2 class="text-sm font-semibold text-gray-900">
+          {{ u.role === 'VOLUNTEER' ? 'Your base' : 'Your home location' }}
+        </h2>
+        <p class="mt-0.5 mb-4 text-xs text-gray-500">
+          @if (u.role === 'VOLUNTEER') {
+            Where you usually set out from. The request queue, your travel radius and the alerts you
+            receive are all measured from here. Without it, the centre of {{ u.district }} is used,
+            which can be many kilometres off.
+          } @else {
+            Used for an SOS when your phone cannot find your position, and to show the nearest
+            relief camp. Without it, the centre of {{ u.district }} is used.
+          }
+          It is shared only with a volunteer who accepts one of your requests.
+        </p>
+
+        <app-location-picker [value]="homePin()" [centre]="homeCentre()" (picked)="onHomePicked($event)" height="h-64" />
+
+        <div class="mt-3 text-xs" aria-live="polite">
+          @if (homePin(); as p) {
+            @if (homeIsRough()) {
+              <p class="font-semibold text-amber-800">
+                Your device placed you only within {{ accuracyText(p.accuracyM) }}. Drag the pin onto the exact spot before saving.
+              </p>
+            }
+            @if (homePlace()?.label) { <p class="text-gray-700">Near <strong>{{ homePlace()!.label }}</strong></p> }
+            @else if (!homeDirty() && u.homeLocation?.label) { <p class="text-gray-700">Saved: <strong>{{ u.homeLocation!.label }}</strong></p> }
+          } @else {
+            <p class="text-gray-600">Not set. Tap the map, search for a place, or use your current location.</p>
+          }
+          @if (homeNote()) { <p class="mt-1 font-semibold text-amber-800">{{ homeNote() }}</p> }
+        </div>
+
+        <div class="mt-4 flex flex-wrap gap-2">
+          <button type="button" (click)="saveHome()" [disabled]="!homeDirty() || homeBusy()"
+                  class="rounded-lg bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50">
+            {{ homeBusy() ? 'Saving…' : u.role === 'VOLUNTEER' ? 'Save base' : 'Save home' }}
+          </button>
+          @if (u.homeLocation) {
+            <button type="button" (click)="clearHome()" [disabled]="homeBusy()"
+                    class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50">
+              Remove
+            </button>
+          }
+        </div>
+      </section>
+    }
+
+    @if (u.role === 'VOLUNTEER' && volunteerLoaded()) {
+      <section class="mt-5 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+        <h2 class="text-sm font-semibold text-gray-900">Skills and service radius</h2>
+        <p class="mt-0.5 mb-4 text-xs text-gray-500">
+          You are alerted to new requests your skills suit within this distance of
+          {{ u.district }}, and they are marked for you in the queue.
+        </p>
+
+        <div class="mb-5 flex flex-wrap gap-2">
+          @for (s of ref.skills(); track s.code) {
+            <button type="button" (click)="toggleSkill(s.code)" [attr.aria-pressed]="hasSkill(s.code)"
+                    class="rounded-full border px-3 py-1.5 text-xs font-semibold"
+                    [class]="hasSkill(s.code)
+                      ? 'border-blue-800 bg-blue-800 text-white'
+                      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'">
+              {{ hasSkill(s.code) ? '✓ ' : '' }}{{ s.name }}
+            </button>
+          }
+        </div>
+
+        <label for="radius" class="mb-1.5 block text-sm font-semibold text-gray-800">
+          How far will you travel? <span class="font-normal text-gray-500">{{ radius() }} km</span>
+        </label>
+        <input id="radius" type="range" min="1" max="100" [value]="radius()"
+               (input)="setRadius($any($event.target).value)" class="mb-5 w-full accent-blue-800">
+
+        <button type="button" (click)="saveVolunteer()" [disabled]="volunteerBusy()"
+                class="rounded-lg bg-blue-800 px-5 py-2.5 text-sm font-semibold text-white
+                       hover:bg-blue-900 disabled:opacity-50">
+          {{ volunteerBusy() ? 'Saving…' : 'Save skills and radius' }}
+        </button>
+      </section>
+    }
   }
 </div>

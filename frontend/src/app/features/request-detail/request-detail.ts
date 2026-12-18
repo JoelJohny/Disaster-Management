@@ -2,9 +2,13 @@ import { Component, Input, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { RequestsStore, type RequestItem, type TimelineEvent } from '../../core/services/requests.store';
 import { AuthStore } from '../../core/services/auth.store';
+import { ReferenceStore } from '../../core/services/reference.store';
 import { ToastService } from '../../core/services/toast';
 import { StatePanel } from '../../shared/state-panel';
 import { ConfirmDialog } from '../../shared/confirm-dialog';
+import { RequestLocationMap } from '../../shared/request-location-map';
+import { directionsUrl } from '../../shared/map';
+import { accuracyText } from '../../core/services/geolocation';
 import { STATUS_CLASS, URGENCY_CLASS, label, dateTime, when, distance } from '../../shared/ui';
 import type { ApiError } from '../../core/services/api';
 
@@ -21,7 +25,7 @@ import type { ApiError } from '../../core/services/api';
  */
 @Component({
   selector: 'app-request-detail',
-  imports: [RouterLink, StatePanel, ConfirmDialog],
+  imports: [RouterLink, StatePanel, ConfirmDialog, RequestLocationMap],
   templateUrl: './request-detail.html',
 })
 export class RequestDetail {
@@ -29,6 +33,7 @@ export class RequestDetail {
   private router = inject(Router);
   private toast = inject(ToastService);
   readonly auth = inject(AuthStore);
+  readonly ref = inject(ReferenceStore);
 
   readonly request = signal<RequestItem | null>(null);
   readonly timeline = signal<TimelineEvent[]>([]);
@@ -43,6 +48,10 @@ export class RequestDetail {
   readonly label = label;
   readonly dateTime = dateTime;
   readonly when = when;
+  readonly accuracyText = accuracyText;
+  readonly directionsUrl = directionsUrl;
+
+  constructor() { this.ref.load(); }
 
   /** Bound from the route by withComponentInputBinding(). */
   @Input() set id(value: string) { this.fetch(value); }

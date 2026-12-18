@@ -4,7 +4,7 @@
       DA
     </div>
     <h1 class="text-2xl font-semibold text-gray-900">Create your account</h1>
-    <p class="mt-1 text-sm text-gray-600">Register to request help, or to volunteer.</p>
+    <p class="mt-1 text-sm text-gray-600">Register to request help, to volunteer, or to donate.</p>
   </div>
 
   @if (banner()) {
@@ -19,23 +19,17 @@
     <!-- role -->
     <fieldset class="mb-5">
       <legend class="mb-2 text-sm font-semibold text-gray-800">I am registering as</legend>
-      <div class="grid grid-cols-2 gap-3">
-        <label class="cursor-pointer rounded-lg border-2 px-4 py-3 text-center"
-               [class.border-blue-700]="form.controls.role.value === 'VICTIM'"
-               [class.bg-blue-50]="form.controls.role.value === 'VICTIM'"
-               [class.border-gray-200]="form.controls.role.value !== 'VICTIM'">
-          <input type="radio" formControlName="role" value="VICTIM" class="sr-only">
-          <span class="block text-sm font-semibold text-gray-900">Someone who needs help</span>
-          <span class="mt-0.5 block text-xs text-gray-500">Submit and track requests</span>
-        </label>
-        <label class="cursor-pointer rounded-lg border-2 px-4 py-3 text-center"
-               [class.border-blue-700]="form.controls.role.value === 'VOLUNTEER'"
-               [class.bg-blue-50]="form.controls.role.value === 'VOLUNTEER'"
-               [class.border-gray-200]="form.controls.role.value !== 'VOLUNTEER'">
-          <input type="radio" formControlName="role" value="VOLUNTEER" class="sr-only">
-          <span class="block text-sm font-semibold text-gray-900">A volunteer</span>
-          <span class="mt-0.5 block text-xs text-gray-500">Needs admin approval</span>
-        </label>
+      <div class="grid gap-3 sm:grid-cols-3">
+        @for (r of roles; track r.value) {
+          <label class="cursor-pointer rounded-lg border-2 px-3 py-3 text-center"
+                 [class.border-blue-700]="form.controls.role.value === r.value"
+                 [class.bg-blue-50]="form.controls.role.value === r.value"
+                 [class.border-gray-200]="form.controls.role.value !== r.value">
+            <input type="radio" formControlName="role" [value]="r.value" class="sr-only">
+            <span class="block text-sm font-semibold text-gray-900">{{ r.title }}</span>
+            <span class="mt-0.5 block text-xs text-gray-500">{{ r.hint }}</span>
+          </label>
+        }
       </div>
       @if (form.controls.role.value === 'VOLUNTEER') {
         <p class="mt-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
@@ -43,7 +37,37 @@
           This protects the personal details of people asking for help.
         </p>
       }
+      @if (form.controls.role.value === 'DONOR') {
+        <p class="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-gray-700">
+          Pledge money or supplies, see what each relief camp is short of, and follow every
+          donation to the camp it reaches. No payment is taken on this site.
+        </p>
+      }
     </fieldset>
+
+    @if (form.controls.role.value === 'VOLUNTEER') {
+      <fieldset class="mb-5">
+        <legend class="mb-1 text-sm font-semibold text-gray-800">What can you do?</legend>
+        <p class="mb-2.5 text-xs text-gray-500">
+          Choose any that apply. You are alerted to requests your skills suit — a boat operator
+          to rescues, a medical professional to medical cases — and can change these later.
+        </p>
+        <div class="flex flex-wrap gap-2">
+          @for (s of ref.skills(); track s.code) {
+            <button type="button" (click)="toggleSkill(s.code)" [attr.aria-pressed]="hasSkill(s.code)"
+                    class="rounded-full border px-3 py-1.5 text-xs font-semibold"
+                    [class]="hasSkill(s.code)
+                      ? 'border-blue-800 bg-blue-800 text-white'
+                      : 'border-gray-300 bg-white text-gray-700 hover:bg-gray-50'">
+              {{ hasSkill(s.code) ? '✓ ' : '' }}{{ s.name }}
+            </button>
+          }
+        </div>
+        @if (invalid('skillCodes')) {
+          <p class="mt-1.5 text-xs text-red-700">{{ errorFor('skillCodes') }}</p>
+        }
+      </fieldset>
+    }
 
     <div class="mb-4">
       <label for="fullName" class="mb-1.5 block text-sm font-semibold text-gray-800">Full name</label>

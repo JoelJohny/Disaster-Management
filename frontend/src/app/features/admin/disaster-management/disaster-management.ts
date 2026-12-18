@@ -6,11 +6,12 @@ import { Api, type ApiError } from '../../../core/services/api';
 import { ReferenceStore, type Disaster } from '../../../core/services/reference.store';
 import { ToastService } from '../../../core/services/toast';
 import { StatePanel } from '../../../shared/state-panel';
+import { ConfirmDialog } from '../../../shared/confirm-dialog';
 import { STATUS_CLASS, label } from '../../../shared/ui';
 
 @Component({
   selector: 'app-disaster-management',
-  imports: [ReactiveFormsModule, StatePanel, DatePipe],
+  imports: [ReactiveFormsModule, StatePanel, DatePipe, ConfirmDialog],
   templateUrl: './disaster-management.html',
   styleUrl: './disaster-management.scss',
 })
@@ -24,6 +25,9 @@ export class DisasterManagement {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly creating = signal(false);
+  /** The event being edited, or null when the dialog is creating one. */
+  readonly editing = signal<Disaster | null>(null);
+  readonly resolving = signal<Disaster | null>(null);
   readonly busy = signal(false);
 
   readonly STATUS_CLASS = STATUS_CLASS;
@@ -57,8 +61,37 @@ export class DisasterManagement {
   }
 
   openCreate(): void {
-    this.creating.set(true);
+    this.editing.set(null);
+    this.form.reset({ type: 'Flood', severity: 'HIGH', radiusKm: 25, helplineNumber: '1077' });
     this.form.patchValue({ startDate: new Date().toISOString().slice(0, 10) });
+    this.creating.set(true);
+  }
+
+  openEdit(d: Disaster): void {
+    this.editing.set(d);
+    this.form.reset({
+      title: d.title, type: d.type, severity: d.severity, district: d.district,
+      radiusKm: d.radiusKm, helplineNumber: d.helplineNumber ?? '', description: d.description ?? '',
+      startDate: d.startDate.slice(0, 10), endDate: d.endDate ? d.endDate.slice(0, 10) : '',
+    });
+    this.creating.set(true);
+  }
+
+  /** Ends an active event now. The state is still derived: this sets the end date. */
+  async confirmResolve(): Promise<void> {
+    const d = this.resolving();
+    if (!d) return;
+    this.busy.set(true);
+    try {
+      await firstValueFrom(this.api.post(`/disasters/${d.id}/resolve`));
+      this.toast.success('Event resolved', `${d.title} has ended.`);
+      this.resolving.set(null);
+      this.load();
+    } catch (e) {
+      this.toast.error('Could not resolve', (e as ApiError).message);
+    } finally {
+      this.busy.set(false);
+    }
   }
 
   invalid(name: string): boolean {
@@ -69,20 +102,25 @@ export class DisasterManagement {
   async submit(): Promise<void> {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.busy.set(true);
+    const editing = this.editing();
     try {
       const v = this.form.getRawValue();
-      await firstValueFrom(this.api.post('/disasters', {
+      const payload = {
         ...v,
         endDate: v.endDate || null,
         helplineNumber: v.helplineNumber || undefined,
         description: v.description || undefined,
-      }));
-      this.toast.success('Event created', v.title);
+      };
+      await firstValueFrom(editing
+        ? this.api.put(`/disasters/${editing.id}`, payload)
+        : this.api.post('/disasters', payload));
+      this.toast.success(editing ? 'Event updated' : 'Event created', v.title);
       this.creating.set(false);
+      this.editing.set(null);
       this.form.reset({ type: 'Flood', severity: 'HIGH', radiusKm: 25, helplineNumber: '1077' });
       this.load();
     } catch (e) {
-      this.toast.error('Could not create event', (e as ApiError).message);
+      this.toast.error(editing ? 'Could not update event' : 'Could not create event', (e as ApiError).message);
     } finally {
       this.busy.set(false);
     }

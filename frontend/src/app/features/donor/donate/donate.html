@@ -1,0 +1,101 @@
+<div class="mx-auto max-w-xl">
+  <h1 class="text-xl font-semibold text-gray-900">Make a donation</h1>
+  <p class="mt-0.5 mb-6 text-sm text-gray-600">
+    Pledge supplies or money. Nothing is charged here: an administrator confirms your
+    donation when it reaches a camp, and you can follow it there.
+  </p>
+
+  @if (banner()) {
+    <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ banner() }}</div>
+  }
+
+  <form (ngSubmit)="submit()" class="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+    <fieldset class="mb-5">
+      <legend class="mb-2 text-sm font-semibold text-gray-800">What would you like to give?</legend>
+      <div class="grid grid-cols-2 gap-3">
+        <button type="button" (click)="type.set('MATERIAL')"
+                class="rounded-lg border-2 px-4 py-3 text-center"
+                [class]="type() === 'MATERIAL' ? 'border-blue-700 bg-blue-50' : 'border-gray-200'">
+          <span class="block text-sm font-semibold text-gray-900">Supplies</span>
+          <span class="mt-0.5 block text-xs text-gray-500">Food, water, medicine, blankets…</span>
+        </button>
+        <button type="button" (click)="type.set('MONEY')"
+                class="rounded-lg border-2 px-4 py-3 text-center"
+                [class]="type() === 'MONEY' ? 'border-blue-700 bg-blue-50' : 'border-gray-200'">
+          <span class="block text-sm font-semibold text-gray-900">Money</span>
+          <span class="mt-0.5 block text-xs text-gray-500">For the relief fund</span>
+        </button>
+      </div>
+    </fieldset>
+
+    @if (type() === 'MATERIAL') {
+      <div class="mb-4 grid gap-4 sm:grid-cols-[1fr_9rem]">
+        <div>
+          <label for="item" class="mb-1.5 block text-sm font-semibold text-gray-800">Item</label>
+          <select id="item" name="item" [(ngModel)]="itemId"
+                  class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
+                  [class.border-red-500]="errors()['itemId']" [class.border-gray-300]="!errors()['itemId']">
+            @for (i of catalogue(); track i.id) { <option [ngValue]="i.id">{{ i.name }}</option> }
+          </select>
+        </div>
+        <div>
+          <label for="quantity" class="mb-1.5 block text-sm font-semibold text-gray-800">
+            Quantity <span class="font-normal text-gray-500">{{ unit() }}</span>
+          </label>
+          <input id="quantity" name="quantity" type="number" min="1" [(ngModel)]="quantity"
+                 class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
+                 [class.border-red-500]="errors()['quantity']" [class.border-gray-300]="!errors()['quantity']">
+        </div>
+      </div>
+      @if (shortfallsFor(itemId).length) {
+        <div class="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Short now:
+          @for (n of shortfallsFor(itemId); track n.campId; let last = $last) {
+            <button type="button" (click)="campId = n.campId" class="font-semibold underline hover:no-underline">{{ n.campName }}</button>
+            needs {{ n.shortfall }} {{ n.unit }}@if (n.pledged) { ({{ n.pledged }} pledged)}{{ last ? '.' : ';' }}
+          }
+        </div>
+      }
+    } @else {
+      <div class="mb-4">
+        <label for="amount" class="mb-1.5 block text-sm font-semibold text-gray-800">Amount (₹)</label>
+        <input id="amount" name="amount" type="number" min="1" [(ngModel)]="amount"
+               class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
+               [class.border-red-500]="errors()['amount']" [class.border-gray-300]="!errors()['amount']">
+        <div class="mt-2 flex flex-wrap gap-2">
+          @for (p of presets; track p) {
+            <button type="button" (click)="amount = p"
+                    class="rounded-full border px-3 py-1 text-xs font-semibold"
+                    [class]="amount === p ? 'border-blue-800 bg-blue-800 text-white' : 'border-gray-300 text-gray-700 hover:bg-gray-50'">
+              {{ money(p) }}
+            </button>
+          }
+        </div>
+      </div>
+    }
+
+    <div class="mb-4">
+      <label for="camp" class="mb-1.5 block text-sm font-semibold text-gray-800">
+        For which camp? <span class="font-normal text-gray-500">optional</span>
+      </label>
+      <select id="camp" name="camp" [(ngModel)]="campId"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+        <option [ngValue]="null">Wherever it is needed most</option>
+        @for (c of camps(); track c.id) { <option [ngValue]="c.id">{{ c.name }} ({{ c.district }})</option> }
+      </select>
+    </div>
+
+    <div class="mb-6">
+      <label for="note" class="mb-1.5 block text-sm font-semibold text-gray-800">
+        Note <span class="font-normal text-gray-500">optional — e.g. when it will arrive</span>
+      </label>
+      <input id="note" name="note" [(ngModel)]="note" maxlength="500"
+             class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+    </div>
+
+    <button type="submit" [disabled]="busy()"
+            class="w-full rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:opacity-60">
+      {{ busy() ? 'Recording…' : 'Pledge this donation' }}
+    </button>
+  </form>
+</div>

@@ -138,6 +138,26 @@ returning a 404. That last check is the one that catches a broken static path.
 
 **Updating.** Push to `main`. Railway rebuilds and redeploys automatically.
 
+**Schema changes — do this BEFORE pushing them.** A deploy runs new code against the
+existing database, and code that expects a column the database lacks fails on every
+request that touches it. A database created before GPS capture, camp inventory and
+donations were added needs, in order:
+
+1. `db/migrations/001-gps-location.sql` — the location columns on `requests`
+2. `db/migrations/002-logistics.sql` — the skill mapping, item catalogue, stock, stock ledger
+   and donations tables, with their reference data
+3. `db/migrations/003-location-pins.sql` — map pins on requests, and saved home/base
+   locations on users
+
+The server calls OpenStreetMap's Nominatim for place names and search. Set
+`GEOCODER_USER_AGENT` to something identifying your deployment (Nominatim's usage policy
+asks for it), or `GEOCODER=off` to use only the built-in district table.
+
+Run each in the MySQL service's **Data → Query** console, or with the `mysql` client
+against the public connection string. Skip `002-local-grants.sql`: it grants to the local
+`drms_app` account, which a managed host does not have. Alternatively, re-seed with step 4
+and `--force`, which rebuilds everything with the full demonstration data.
+
 **Re-seeding.** Re-run step 4 with `--force`. Everything submitted through the live site is
 destroyed, which is usually the point before a demonstration.
 

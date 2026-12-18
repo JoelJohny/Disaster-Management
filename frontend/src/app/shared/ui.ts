@@ -15,7 +15,24 @@ export const STATUS_CLASS: Record<string, string> = {
   OPEN:        'bg-green-100 text-green-800',
   FULL:        'bg-amber-100 text-amber-800',
   CLOSED:      'bg-gray-100 text-gray-600',
+  PLEDGED:     'bg-amber-100 text-amber-800',
+  RECEIVED:    'bg-green-100 text-green-800',
 };
+
+/** "₹25,000" — Indian digit grouping, no paise unless there are some. */
+export const money = (n: number | null | undefined) =>
+  n == null ? '—' : `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+/** Stock ledger kinds, as a storekeeper would say them. */
+export const MOVEMENT_LABEL: Record<string, string> = {
+  RECEIVED: 'Received',
+  DISTRIBUTED: 'Distributed',
+  ADJUSTED: 'Count correction',
+  TRANSFER_IN: 'Transfer in',
+  TRANSFER_OUT: 'Transfer out',
+};
+
+export const ITEM_CATEGORIES = ['FOOD', 'WATER', 'MEDICINE', 'SHELTER', 'HYGIENE', 'CLOTHING', 'OTHER'] as const;
 
 export const URGENCY_CLASS: Record<string, string> = {
   CRITICAL: 'bg-red-100 text-red-800',
@@ -47,12 +64,22 @@ export const dateTime = (iso: string | null | undefined) =>
 /**
  * Distance for display.
  *
- * Coordinates come from district centroids, so a request and a volunteer in the
- * same district are genuinely ~0 km apart. Printing "0 km away" reads like a
- * bug, so anything under a kilometre is described rather than measured.
+ * Either end may be a district centre rather than a GPS fix, so two points in
+ * the same district can come out as 0 km apart. Printing "0 km away" reads like
+ * a bug, so anything under a kilometre is described rather than measured.
  */
 export function distance(km: number | null | undefined): string {
   if (km == null) return '';
-  if (km < 1) return 'in your area';
+  if (km < 1) return 'under 1 km away';
   return `${km} km away`;
+}
+
+/** Hand a downloaded file (a CSV export) to the browser to save. */
+export function saveBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
 }

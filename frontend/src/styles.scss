@@ -1,4 +1,7 @@
 @use "tailwindcss";
+// Leaflet's stylesheet must be global: the map builds its own DOM, outside any
+// component's view encapsulation, so a component-scoped copy would not apply.
+@use "leaflet/dist/leaflet";
 
 html, body {
   height: 100%;
@@ -9,4 +12,55 @@ body {
   background-color: #f6f7f9;
   color: #14181f;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+// Map markers drawn as HTML (relief camps). Leaflet gives a divIcon a white
+// box and border by default; these replace it with a compact badge.
+.map-camp-icon {
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+  font-size: 13px;
+  line-height: 1;
+  color: #fff;
+}
+.map-camp-icon--open   { background: #15803d; }
+.map-camp-icon--full   { background: #b45309; }
+.map-camp-icon--closed { background: #6b7280; }
+
+// The draggable pin in the location picker: a teardrop whose point sits on
+// the chosen spot. The divIcon wrapper's default white box is removed.
+.map-pin-icon { background: transparent; border: 0; }
+.map-pin {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  margin: 0 auto;
+  border-radius: 50% 50% 50% 0;
+  background: #dc2626;
+  border: 3px solid #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.4);
+  transform: rotate(-45deg);
+  cursor: grab;
+}
+.map-pin::after {
+  content: '';
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+// Popups are built from DOM nodes (never from HTML strings — the text is
+// user input). Give them the application's type rather than Leaflet's.
+.leaflet-popup-content {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 12px 14px;
 }

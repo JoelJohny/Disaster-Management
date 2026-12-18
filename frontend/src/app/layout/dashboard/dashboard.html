@@ -36,6 +36,34 @@
     </section>
   </div>
 
+  <!-- relief logistics -->
+  <div class="mb-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+    <a routerLink="/admin/camps"
+       class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:border-blue-300"
+       [class.border-l-4]="d.logistics.lowStock > 0" [class.border-l-amber-500]="d.logistics.lowStock > 0">
+      <p class="text-[11px] font-bold uppercase tracking-wider"
+         [class]="d.logistics.lowStock > 0 ? 'text-amber-700' : 'text-gray-400'">Items short</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums"
+         [class]="d.logistics.lowStock > 0 ? 'text-amber-700' : 'text-gray-900'">{{ d.logistics.lowStock }}</p>
+      <p class="mt-0.5 text-sm text-gray-500">below minimum at open camps</p>
+    </a>
+    <a routerLink="/admin/camps" class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:border-blue-300">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Shelter space</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-gray-900">{{ d.logistics.bedsFree }}</p>
+      <p class="mt-0.5 text-sm text-gray-500">places free in {{ d.logistics.campsWithSpace }} camps</p>
+    </a>
+    <a routerLink="/admin/donations" class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:border-blue-300">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Pledges waiting</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-gray-900">{{ d.logistics.pledgesWaiting }}</p>
+      <p class="mt-0.5 text-sm text-gray-500">to be received at a camp</p>
+    </a>
+    <a routerLink="/admin/donations" class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm hover:border-blue-300">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Money received</p>
+      <p class="mt-1 text-3xl font-bold tabular-nums text-gray-900">{{ money(d.logistics.moneyReceived) }}</p>
+      <p class="mt-0.5 text-sm text-gray-500">in donations</p>
+    </a>
+  </div>
+
   <div class="grid gap-5 lg:grid-cols-2">
 
     <!-- trend -->
@@ -99,6 +127,14 @@
     <a routerLink="/admin/user-management"
        class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">
       Approve volunteers
+    </a>
+    <a routerLink="/admin/camps"
+       class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">
+      Camps and stock
+    </a>
+    <a routerLink="/admin/donations"
+       class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">
+      Donations
     </a>
     <a routerLink="/admin/system-reports"
        class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50">

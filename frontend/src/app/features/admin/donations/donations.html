@@ -1,0 +1,220 @@
+<div class="mb-5 flex flex-wrap items-start gap-3">
+  <div class="min-w-0 flex-1">
+    <h1 class="text-xl font-semibold text-gray-900">Donations</h1>
+    <p class="mt-0.5 text-sm text-gray-600">
+      Confirm pledges as they arrive. Supplies received go straight into the camp's stock ledger.
+    </p>
+  </div>
+  <button type="button" (click)="openWalkIn()"
+          class="rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-900">
+    ✚ Record walk-in donation
+  </button>
+</div>
+
+@if (summary(); as s) {
+  <div class="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Money received</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{{ money(s.moneyReceived) }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Money pledged, not yet in</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{{ money(s.moneyPledged) }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Pledges waiting</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{{ countFor('PLEDGED') }}</p>
+    </div>
+    <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+      <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Donors</p>
+      <p class="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{{ s.donors }}</p>
+    </div>
+  </div>
+}
+
+<div class="mb-4 flex flex-wrap items-center gap-2">
+  @for (f of filters; track f) {
+    <button type="button" (click)="setFilter(f)"
+            class="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold"
+            [class]="active() === f ? 'border-blue-800 bg-blue-800 text-white' : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'">
+      {{ label(f) }}
+      <span class="rounded-full px-1.5 text-[11px] tabular-nums" [class]="active() === f ? 'bg-white/20' : 'bg-gray-100'">{{ countFor(f) }}</span>
+    </button>
+  }
+  <select [value]="type()" (change)="setType($any($event.target).value)"
+          class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold">
+    <option value="">Money and supplies</option>
+    <option value="MONEY">Money</option>
+    <option value="MATERIAL">Supplies</option>
+  </select>
+</div>
+
+@if (loading() || error()) {
+  <app-state-panel [loading]="loading()" [error]="error()" [onRetry]="load.bind(this)" loadingText="Loading donations…" />
+} @else {
+  <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 text-left">
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Reference</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">From</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Donation</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Camp</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Status</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Pledged</th>
+            <th class="px-4 py-3"></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (d of items(); track d.id) {
+            <tr class="border-b border-gray-100 last:border-0 hover:bg-gray-50">
+              <td class="px-4 py-3 font-mono text-xs text-gray-600">{{ d.reference }}</td>
+              <td class="px-4 py-3 text-gray-900">
+                {{ d.donorName }}
+                @if (d.walkIn) { <span class="ml-1 rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold text-gray-600">walk-in</span> }
+              </td>
+              <td class="px-4 py-3 font-medium text-gray-900">{{ d.description }}</td>
+              <td class="px-4 py-3 text-gray-600">
+                {{ d.campName ?? '—' }}
+                @if (d.status === 'PLEDGED' && d.campName) { <span class="text-xs text-gray-400">(preferred)</span> }
+              </td>
+              <td class="px-4 py-3">
+                <span class="rounded-full px-2.5 py-1 text-[11px] font-bold" [class]="STATUS_CLASS[d.status]">{{ label(d.status) }}</span>
+              </td>
+              <td class="px-4 py-3 text-xs text-gray-500">{{ when(d.pledgedAt) }}</td>
+              <td class="px-4 py-3">
+                <div class="flex justify-end gap-1.5">
+                  @if (d.canReceive) {
+                    <button type="button" (click)="openReceive(d)"
+                            class="rounded-lg bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-900">Receive</button>
+                  }
+                  @if (d.canCancel) {
+                    <button type="button" (click)="cancel(d)"
+                            class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50">Cancel</button>
+                  }
+                  <a [routerLink]="['/admin/donations', d.id]"
+                     class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50">View</a>
+                </div>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="7" class="px-4 py-10 text-center text-sm text-gray-500">No donations match.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+<!-- receive dialog -->
+@if (receiving(); as d) {
+  <div class="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-5"
+       (click)="$event.target === $event.currentTarget ? receiving.set(null) : undefined">
+    <form (ngSubmit)="confirmReceive()" class="w-full max-w-md rounded-xl bg-white shadow-xl" role="dialog" aria-modal="true">
+      <div class="border-b border-gray-200 px-5 py-4">
+        <h3 class="text-base font-semibold text-gray-900">Receive {{ d.reference }}</h3>
+        <p class="mt-0.5 text-sm text-gray-600">{{ d.description }} from {{ d.donorName }}</p>
+      </div>
+      <div class="px-5 py-4">
+        @if (dialogError()) {
+          <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{{ dialogError() }}</div>
+        }
+        <label for="rcamp" class="mb-1.5 block text-sm font-semibold text-gray-800">Arrived at</label>
+        <select id="rcamp" name="rcamp" [(ngModel)]="receiveCampId"
+                class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+          @for (c of camps(); track c.id) { <option [ngValue]="c.id">{{ c.name }} ({{ c.district }})</option> }
+        </select>
+        <label for="rnote" class="mb-1.5 block text-sm font-semibold text-gray-800">Note <span class="font-normal text-gray-500">optional</span></label>
+        <input id="rnote" name="rnote" [(ngModel)]="receiveNote" maxlength="255"
+               class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+        <p class="mt-3 text-xs text-gray-500">
+          @if (d.type === 'MATERIAL') {
+            {{ d.quantity }} {{ d.unit }} of {{ d.itemName }} will be added to that camp's stock, and the donor told where it went.
+          } @else {
+            The money is recorded against that camp, and the donor told where it went.
+          }
+          This can be done once: a second receipt is refused.
+        </p>
+      </div>
+      <div class="flex justify-end gap-2 border-t border-gray-200 px-5 py-3">
+        <button type="button" (click)="receiving.set(null)"
+                class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50">Cancel</button>
+        <button type="submit" [disabled]="busy()"
+                class="rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50">
+          {{ busy() ? 'Saving…' : 'Mark received' }}
+        </button>
+      </div>
+    </form>
+  </div>
+}
+
+<!-- walk-in dialog -->
+@if (walkInOpen()) {
+  <div class="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-5"
+       (click)="$event.target === $event.currentTarget ? walkInOpen.set(false) : undefined">
+    <form (ngSubmit)="submitWalkIn()" class="w-full max-w-md rounded-xl bg-white shadow-xl" role="dialog" aria-modal="true">
+      <div class="border-b border-gray-200 px-5 py-4">
+        <h3 class="text-base font-semibold text-gray-900">Record a walk-in donation</h3>
+        <p class="mt-0.5 text-sm text-gray-600">Handed over in person at a camp, by someone without an account.</p>
+      </div>
+      <div class="px-5 py-4">
+        @if (dialogError()) {
+          <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" role="alert">{{ dialogError() }}</div>
+        }
+        <label for="wname" class="mb-1.5 block text-sm font-semibold text-gray-800">Given by</label>
+        <input id="wname" name="wname" [(ngModel)]="walkIn.donorName" placeholder="e.g. St. Mary's Church, Aluva"
+               class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+
+        <div class="mb-4 grid grid-cols-2 gap-2">
+          @for (t of ['MATERIAL', 'MONEY']; track t) {
+            <button type="button" (click)="walkIn.type = $any(t)"
+                    class="rounded-lg border-2 px-3 py-2 text-sm font-semibold"
+                    [class]="walkIn.type === t ? 'border-blue-700 bg-blue-50 text-blue-900' : 'border-gray-200 text-gray-600'">
+              {{ t === 'MONEY' ? 'Money' : 'Supplies' }}
+            </button>
+          }
+        </div>
+
+        @if (walkIn.type === 'MONEY') {
+          <label for="wamount" class="mb-1.5 block text-sm font-semibold text-gray-800">Amount (₹)</label>
+          <input id="wamount" name="wamount" type="number" min="1" [(ngModel)]="walkIn.amount"
+                 class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+        } @else {
+          <div class="mb-4 grid grid-cols-[1fr_8rem] gap-3">
+            <div>
+              <label for="witem" class="mb-1.5 block text-sm font-semibold text-gray-800">Item</label>
+              <select id="witem" name="witem" [(ngModel)]="walkIn.itemId"
+                      class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+                @for (i of catalogue(); track i.id) { <option [ngValue]="i.id">{{ i.name }}</option> }
+              </select>
+            </div>
+            <div>
+              <label for="wqty" class="mb-1.5 block text-sm font-semibold text-gray-800">Quantity</label>
+              <input id="wqty" name="wqty" type="number" min="1" [(ngModel)]="walkIn.quantity" [placeholder]="unitFor(walkIn.itemId)"
+                     class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+            </div>
+          </div>
+        }
+
+        <label for="wcamp" class="mb-1.5 block text-sm font-semibold text-gray-800">At camp</label>
+        <select id="wcamp" name="wcamp" [(ngModel)]="walkIn.campId"
+                class="mb-4 w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+          @for (c of camps(); track c.id) { <option [ngValue]="c.id">{{ c.name }}</option> }
+        </select>
+
+        <label for="wnote" class="mb-1.5 block text-sm font-semibold text-gray-800">Note <span class="font-normal text-gray-500">optional</span></label>
+        <input id="wnote" name="wnote" [(ngModel)]="walkIn.note" maxlength="500"
+               class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+      </div>
+      <div class="flex justify-end gap-2 border-t border-gray-200 px-5 py-3">
+        <button type="button" (click)="walkInOpen.set(false)"
+                class="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold hover:bg-gray-50">Cancel</button>
+        <button type="submit" [disabled]="busy()"
+                class="rounded-lg bg-blue-800 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-900 disabled:opacity-50">
+          {{ busy() ? 'Saving…' : 'Record as received' }}
+        </button>
+      </div>
+    </form>
+  </div>
+}

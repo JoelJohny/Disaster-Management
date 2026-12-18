@@ -28,7 +28,9 @@ INSERT INTO users (id, full_name, email, password_hash, phone, role, district, i
  (7,'Rajesh Pillai',   'rajesh@drms.local',   @PW,'+91 98470 22456','VICTIM',   'Ernakulam',  TRUE, @NOW, @NOW - INTERVAL 20 DAY),
  (8,'Fathima Basheer', 'fathima@drms.local',  @PW,'+91 98470 33567','VICTIM',   'Ernakulam',  TRUE, @NOW, @NOW - INTERVAL 18 DAY),
  (9,'Suresh Varma',    'suresh@drms.local',   @PW,'+91 98470 44678','VICTIM',   'Ernakulam',  TRUE, @NOW, @NOW - INTERVAL 15 DAY),
-(10,'Anita Joseph',    'anita@drms.local',    @PW,'+91 98470 66789','VICTIM',   'Thrissur',   TRUE, @NOW, @NOW - INTERVAL 12 DAY);
+(10,'Anita Joseph',    'anita@drms.local',    @PW,'+91 98470 66789','VICTIM',   'Thrissur',   TRUE, @NOW, @NOW - INTERVAL 12 DAY),
+(11,'Thomas Kurian',   'thomas@drms.local',   @PW,'+91 98470 77120','DONOR',    'Kottayam',   TRUE, @NOW, @NOW - INTERVAL 25 DAY),
+(12,'Lakshmi Iyer',    'lakshmi@drms.local',  @PW,'+91 98470 77231','DONOR',    'Thiruvananthapuram', TRUE, @NOW, @NOW - INTERVAL 22 DAY);
 
 -- -------------------------------------------------- volunteer_profiles ----
 -- Aggregates are filled in at the END of this file, computed from real rows.
@@ -46,7 +48,8 @@ INSERT INTO skills (id, code, name) VALUES
  (4,'DRIVER','Heavy Vehicle Driver'),
  (5,'TRANSLATOR','Translator'),
  (6,'COOKING','Cooking'),
- (7,'CHILDCARE','Childcare');
+ (7,'CHILDCARE','Childcare'),
+ (8,'SWIMMER','Swimmer / Water Rescue');
 
 INSERT INTO volunteer_skills (user_id, skill_id) VALUES
  (2,1),(2,3),
@@ -61,6 +64,16 @@ INSERT INTO request_categories (id, code, name, icon_key, color_key, default_pri
  (3,'FOOD_WATER','Food & Water',   'faBowlFood',        'blue',   3, 3),
  (4,'SHELTER','Shelter / Housing', 'faHouse',           'green',  3, 4),
  (5,'OTHER','Other',               'faEllipsis',        'gray',   4, 5);
+
+-- ---------------------------------------------------- category_skills ----
+-- Which skills help with which kind of request. This is what the volunteer
+-- queue, the admin's assign dialog and the "matches your skills" alert join on.
+INSERT INTO category_skills (category_id, skill_id) VALUES
+ (1,2),(1,1),          -- Medical:       medical professional, first aid
+ (2,3),(2,8),(2,1),    -- Rescue:        boat operator, swimmer, first aid
+ (3,4),(3,6),          -- Food & water:  driver, cooking
+ (4,4),(4,7),          -- Shelter:       driver, childcare
+ (5,5);                -- Other:         translator
 
 -- --------------------------------------------------------- disasters -----
 -- Status is DERIVED from these dates, never stored.
@@ -115,6 +128,29 @@ INSERT INTO requests (id, reference, user_id, disaster_id, category_id, urgency,
  -- CANCELLED
  (19,'REQ-2026-000015', 3,1,1,'HIGH','CANCELLED','Duplicate of an earlier request.','Desom, Aluva','Ernakulam',10.1120000,76.3550000,1,'+91 98470 11234','WEB', @NOW - INTERVAL 8 DAY, NULL, @NOW - INTERVAL 8 DAY + INTERVAL 40 MINUTE),
  (20,'REQ-2026-000016', 9,1,4,'LOW','CANCELLED','Found shelter with relatives.','Edathala','Ernakulam',10.0700000,76.3400000,3,'+91 98470 44678','WEB', @NOW - INTERVAL 7 DAY, NULL, @NOW - INTERVAL 7 DAY + INTERVAL 90 MINUTE);
+
+-- Location provenance. Most victims shared a GPS fix from their phone, with the
+-- accuracy the device reported. Two did not (6 and 17), so their point is the
+-- Ernakulam district centre and the map draws them as approximate.
+UPDATE requests
+   SET location_source = 'GPS',
+       gps_accuracy_m  = ELT(1 + (id % 5), 8, 12, 18, 25, 40)
+ WHERE id BETWEEN 1 AND 20;
+UPDATE requests
+   SET location_source = 'DISTRICT', gps_accuracy_m = NULL,
+       latitude = 10.1081000, longitude = 76.3517000
+ WHERE id IN (6, 17);
+-- Two were marked on the map by the requester rather than by a device fix.
+UPDATE requests SET location_source = 'PIN', gps_accuracy_m = NULL WHERE id IN (3, 14);
+
+-- Saved locations. Volunteers' bases are what their queue, radius and alerts
+-- measure from; Priya's home is what her SOS falls back to. The other victims
+-- have none, so their district centre stands in.
+UPDATE users SET home_latitude = 10.1076000, home_longitude = 76.3516000, home_label = 'Aluva town'  WHERE id = 2;
+UPDATE users SET home_latitude = 10.1120000, home_longitude = 76.3550000, home_label = 'Desom, Aluva' WHERE id = 3;
+UPDATE users SET home_latitude = 10.0159000, home_longitude = 76.3419000, home_label = 'Kakkanad'     WHERE id = 4;
+UPDATE users SET home_latitude = 10.0528000, home_longitude = 76.3222000, home_label = 'Kalamassery'  WHERE id = 5;
+UPDATE users SET home_latitude = 10.3070000, home_longitude = 76.3340000, home_label = 'Chalakudy'    WHERE id = 6;
 
 -- -------------------------------------------------------- assignments ----
 --  Volunteer 2 (Arun)  : completed 11,12,13  + active 7  (ASSIGNED),  9 (IN_PROGRESS)
@@ -205,7 +241,141 @@ INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, pii_revealed, 
  (2,'request.claim',    'request',  11,TRUE, 'Contact details released on claim',    @NOW - INTERVAL 6 DAY + INTERVAL 20 MINUTE),
  (2,'request.claim',    'request',   7,TRUE, 'Contact details released on claim',    @NOW - INTERVAL 20 HOUR),
  (1,'request.assign',   'request',   8,TRUE, 'Admin assigned Sneha Raj',             @NOW - INTERVAL 19 HOUR),
- (1,'disaster.create',  'disaster',  1,FALSE,'Created Kerala Floods 2026',           @NOW - INTERVAL 36 DAY);
+ (1,'disaster.create',  'disaster',  1,FALSE,'Created Kerala Floods 2026',           @NOW - INTERVAL 36 DAY),
+ (1,'donation.receive', 'donation',  2,FALSE,'DON-2026-000002 received at Govt. HSS Aluva', @NOW - INTERVAL 2 DAY),
+ (1,'donation.walk_in', 'donation',  6,FALSE,'DON-2026-000006 recorded at Govt. HSS Aluva', @NOW - INTERVAL 1 DAY),
+ (1,'inventory.transfer','camp',     1,FALSE,'60 ORS sachets to Community Hall Edathala', @NOW - INTERVAL 2 DAY),
+ (11,'donation.pledge', 'donation',  5,FALSE,'DON-2026-000005',                     @NOW - INTERVAL 1 DAY),
+ (12,'donation.pledge', 'donation',  7,FALSE,'DON-2026-000007',                     @NOW - INTERVAL 3 HOUR);
+
+-- ======================================================================
+--  RELIEF LOGISTICS — items, camp stock, donations and the stock ledger.
+-- ======================================================================
+
+-- ---------------------------------------------------------------- items ---
+INSERT INTO items (id, name, unit, category) VALUES
+ ( 1,'Rice',             'kg',      'FOOD'),
+ ( 2,'Drinking water',   'litres',  'WATER'),
+ ( 3,'Dry ration kit',   'kits',    'FOOD'),
+ ( 4,'Baby food',        'packets', 'FOOD'),
+ ( 5,'Insulin',          'vials',   'MEDICINE'),
+ ( 6,'Paracetamol',      'strips',  'MEDICINE'),
+ ( 7,'ORS sachets',      'sachets', 'MEDICINE'),
+ ( 8,'Blankets',         'pieces',  'SHELTER'),
+ ( 9,'Tarpaulin sheets', 'pieces',  'SHELTER'),
+ (10,'Sanitary pads',    'packets', 'HYGIENE'),
+ (11,'Soap',             'bars',    'HYGIENE'),
+ (12,'Clothing sets',    'sets',    'CLOTHING');
+
+-- ------------------------------------------------------- camp_inventory ---
+-- The stock lines each camp keeps, with the level below which it is short.
+-- Quantities start at 0 and are filled in at the end FROM the ledger.
+INSERT INTO camp_inventory (camp_id, item_id, min_quantity) VALUES
+ -- Govt. HSS Aluva
+ (1, 1,150),(1, 2,400),(1, 3, 40),(1, 4, 20),(1, 5, 10),
+ (1, 6, 50),(1, 7,100),(1, 8,100),(1,10, 60),(1,11,100),
+ -- St. Xavier's School
+ (2, 1,120),(2, 2,400),(2, 4, 30),(2, 6, 40),(2, 8,120),(2,12, 50),
+ -- Community Hall Edathala
+ (3, 1, 60),(3, 2,200),(3, 3, 20),(3, 7, 50),(3, 8, 50),
+ -- Govt. UP School Angamaly
+ (4, 1, 80),(4, 2,250),(4, 5,  5),(4, 9, 30),(4,11, 60);
+
+-- ------------------------------------------------------------ donations ---
+--  1 money, received        2 rice, received at Aluva     3 tarpaulins, received at Angamaly
+--  4 clothing, received     5 money, pledged              6 walk-in blankets at Aluva
+--  7 insulin, pledged against Aluva's shortage            8 water, cancelled
+INSERT INTO donations (id, reference, donor_id, donor_name, disaster_id, camp_id, type, amount, item_id, quantity, status, note, pledged_at, received_at, received_by, cancelled_at) VALUES
+ (1,'DON-2026-000001',11,NULL,1,1,'MONEY',   25000.00,NULL,NULL,'RECEIVED','Towards the Aluva camp.',                     @NOW - INTERVAL 12 DAY, @NOW - INTERVAL 11 DAY, 1, NULL),
+ (2,'DON-2026-000002',11,NULL,1,1,'MATERIAL',NULL,     1, 100,'RECEIVED','Rice from our parish collection.',             @NOW - INTERVAL 4 DAY,  @NOW - INTERVAL 2 DAY,  1, NULL),
+ (3,'DON-2026-000003',11,NULL,1,4,'MATERIAL',NULL,     9,  50,'RECEIVED',NULL,                                          @NOW - INTERVAL 6 DAY,  @NOW - INTERVAL 5 DAY,  1, NULL),
+ (4,'DON-2026-000004',12,NULL,1,2,'MATERIAL',NULL,    12, 100,'RECEIVED','Clothing sets for children and adults.',       @NOW - INTERVAL 8 DAY,  @NOW - INTERVAL 7 DAY,  1, NULL),
+ (5,'DON-2026-000005',12,NULL,1,NULL,'MONEY',10000.00,NULL,NULL,'PLEDGED','Will transfer on Monday.',                   @NOW - INTERVAL 1 DAY,  NULL, NULL, NULL),
+ (6,'DON-2026-000006',NULL,'St. Mary''s Church, Aluva',1,1,'MATERIAL',NULL,8,40,'RECEIVED','Walk-in at the camp gate.',  @NOW - INTERVAL 1 DAY,  @NOW - INTERVAL 1 DAY,  1, NULL),
+ (7,'DON-2026-000007',12,NULL,1,1,'MATERIAL',NULL,     5,  20,'PLEDGED','From our pharmacy, for the insulin shortage.',  @NOW - INTERVAL 3 HOUR, NULL, NULL, NULL),
+ (8,'DON-2026-000008',11,NULL,1,NULL,'MATERIAL',NULL,  2, 500,'CANCELLED','Could not arrange transport.',               @NOW - INTERVAL 9 DAY,  NULL, NULL, @NOW - INTERVAL 8 DAY);
+
+-- ------------------------------------------------------ stock_movements ---
+-- The ledger. balance_after is filled in below from the running sum, and each
+-- camp's quantity from the total, so neither can disagree with these rows.
+INSERT INTO stock_movements (camp_id, item_id, kind, change_qty, balance_after, donation_id, other_camp_id, note, actor_id, occurred_at) VALUES
+ -- Govt. HSS Aluva
+ (1, 1,'RECEIVED',     500,0,NULL,NULL,'District supply office',    1,@NOW - INTERVAL 10 DAY),
+ (1, 1,'DISTRIBUTED', -180,0,NULL,NULL,'Morning and evening meals', 1,@NOW - INTERVAL 6 DAY),
+ (1, 1,'DISTRIBUTED', -120,0,NULL,NULL,'Meals',                     1,@NOW - INTERVAL 3 DAY),
+ (1, 1,'RECEIVED',     100,0,2,   NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (1, 2,'RECEIVED',    1000,0,NULL,NULL,'Water authority tanker',    1,@NOW - INTERVAL 10 DAY),
+ (1, 2,'DISTRIBUTED', -450,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 5 DAY),
+ (1, 2,'DISTRIBUTED', -380,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 1 DAY),
+ (1, 3,'RECEIVED',     120,0,NULL,NULL,'District supply office',    1,@NOW - INTERVAL 9 DAY),
+ (1, 3,'DISTRIBUTED',  -70,0,NULL,NULL,'Families leaving for home', 1,@NOW - INTERVAL 4 DAY),
+ (1, 4,'RECEIVED',      60,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 8 DAY),
+ (1, 4,'DISTRIBUTED',  -45,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (1, 5,'RECEIVED',      30,0,NULL,NULL,'District hospital',         1,@NOW - INTERVAL 8 DAY),
+ (1, 5,'DISTRIBUTED',  -26,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 1 DAY),
+ (1, 6,'RECEIVED',     200,0,NULL,NULL,'District hospital',         1,@NOW - INTERVAL 8 DAY),
+ (1, 6,'DISTRIBUTED',  -60,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (1, 7,'RECEIVED',     300,0,NULL,NULL,'District hospital',         1,@NOW - INTERVAL 8 DAY),
+ (1, 7,'DISTRIBUTED',  -90,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 4 DAY),
+ (1, 7,'TRANSFER_OUT', -60,0,NULL,3,   'Edathala had none',         1,@NOW - INTERVAL 2 DAY),
+ (1, 8,'RECEIVED',     250,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (1, 8,'DISTRIBUTED', -180,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 5 DAY),
+ (1, 8,'RECEIVED',      40,0,6,   NULL,NULL,                        1,@NOW - INTERVAL 1 DAY),
+ (1,10,'RECEIVED',     150,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 7 DAY),
+ (1,10,'DISTRIBUTED',  -70,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (1,11,'RECEIVED',     200,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 7 DAY),
+ (1,11,'DISTRIBUTED', -110,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ -- St. Xavier's School
+ (2, 1,'RECEIVED',     400,0,NULL,NULL,'District supply office',    1,@NOW - INTERVAL 10 DAY),
+ (2, 1,'DISTRIBUTED', -310,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (2, 2,'RECEIVED',     900,0,NULL,NULL,'Water authority tanker',    1,@NOW - INTERVAL 9 DAY),
+ (2, 2,'DISTRIBUTED', -520,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (2, 4,'RECEIVED',      50,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 8 DAY),
+ (2, 4,'DISTRIBUTED',  -50,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 1 DAY),
+ (2, 6,'RECEIVED',     120,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 8 DAY),
+ (2, 6,'DISTRIBUTED',  -40,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 4 DAY),
+ (2, 8,'RECEIVED',     260,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (2, 8,'DISTRIBUTED', -250,0,NULL,NULL,'Camp reached capacity',     1,@NOW - INTERVAL 4 DAY),
+ (2,12,'RECEIVED',     100,0,4,   NULL,NULL,                        1,@NOW - INTERVAL 7 DAY),
+ (2,12,'DISTRIBUTED',  -30,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 5 DAY),
+ -- Community Hall Edathala
+ (3, 1,'RECEIVED',     200,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (3, 1,'DISTRIBUTED',  -90,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (3, 2,'RECEIVED',     500,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (3, 2,'DISTRIBUTED', -220,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (3, 3,'RECEIVED',      50,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 8 DAY),
+ (3, 3,'DISTRIBUTED',  -40,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (3, 7,'TRANSFER_IN',   60,0,NULL,1,   NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (3, 8,'RECEIVED',      80,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 8 DAY),
+ (3, 8,'DISTRIBUTED',  -20,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ -- Govt. UP School Angamaly
+ (4, 1,'RECEIVED',     250,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (4, 1,'DISTRIBUTED', -100,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (4, 2,'RECEIVED',     600,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 9 DAY),
+ (4, 2,'DISTRIBUTED', -280,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (4, 5,'RECEIVED',      12,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 7 DAY),
+ (4, 5,'DISTRIBUTED',   -4,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY),
+ (4, 9,'RECEIVED',      50,0,3,   NULL,NULL,                        1,@NOW - INTERVAL 5 DAY),
+ (4, 9,'DISTRIBUTED',  -35,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 3 DAY),
+ (4,11,'RECEIVED',     120,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 7 DAY),
+ (4,11,'DISTRIBUTED',  -40,0,NULL,NULL,NULL,                        1,@NOW - INTERVAL 2 DAY);
+
+-- Running balance per camp and item, in the order things happened.
+UPDATE stock_movements sm
+JOIN (SELECT id, SUM(change_qty) OVER (PARTITION BY camp_id, item_id ORDER BY occurred_at, id) AS bal
+        FROM stock_movements) b ON b.id = sm.id
+SET sm.balance_after = b.bal;
+
+-- Each camp's quantity is the sum of its ledger, never a separate guess.
+UPDATE camp_inventory ci
+JOIN (SELECT camp_id, item_id, SUM(change_qty) AS q FROM stock_movements GROUP BY camp_id, item_id) m
+  ON m.camp_id = ci.camp_id AND m.item_id = ci.item_id
+SET ci.quantity = m.q;
+
+INSERT INTO notifications (recipient_id, type, title, body, target_url, read_at, created_at) VALUES
+ (11,'DONATION_RECEIVED','Donation received','DON-2026-000002 (100 kg Rice) was received at Govt. HSS Aluva. Thank you.','/donor/donations', NULL, @NOW - INTERVAL 2 DAY),
+ (11,'DONATION_RECEIVED','Donation received','DON-2026-000003 (50 pieces Tarpaulin sheets) was received at Govt. UP School Angamaly.','/donor/donations', @NOW - INTERVAL 4 DAY, @NOW - INTERVAL 5 DAY),
+ (12,'DONATION_RECEIVED','Donation received','DON-2026-000004 (100 sets Clothing sets) was received at St. Xavier''s School.','/donor/donations', @NOW - INTERVAL 6 DAY, @NOW - INTERVAL 7 DAY);
 
 -- ======================================================================
 --  Reconcile volunteer aggregates FROM the rows just inserted, so the

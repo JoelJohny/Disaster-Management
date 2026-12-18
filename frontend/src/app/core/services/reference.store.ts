@@ -2,7 +2,11 @@ import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api } from './api';
 
-export interface Category { id: number; code: string; name: string; iconKey: string; colorKey: string; }
+export interface Category {
+  id: number; code: string; name: string; iconKey: string; colorKey: string;
+  /** The volunteer skills that help with this kind of request. */
+  skills: string[];
+}
 export interface Disaster {
   id: number; title: string; type: string; severity: string; district: string;
   radiusKm: number; helplineNumber: string | null; description: string | null;
@@ -21,6 +25,8 @@ export class ReferenceStore {
 
   readonly categories = signal<Category[]>([]);
   readonly districts = signal<string[]>([]);
+  /** Each district's centre: where a map opens before anything is pinned. */
+  readonly districtCentres = signal<Record<string, { lat: number; lng: number }>>({});
   readonly skills = signal<{ id: number; code: string; name: string }[]>([]);
   readonly activeDisaster = signal<Disaster | null>(null);
   readonly loaded = signal(false);
@@ -35,6 +41,7 @@ export class ReferenceStore {
       .then(r => {
         this.categories.set(r.categories ?? []);
         this.districts.set(r.districts ?? []);
+        this.districtCentres.set(r.districtCentres ?? {});
         this.skills.set(r.skills ?? []);
         this.activeDisaster.set(r.activeDisaster ?? null);
         this.loaded.set(true);
@@ -47,5 +54,14 @@ export class ReferenceStore {
 
   categoryName(code: string): string {
     return this.categories().find(c => c.code === code)?.name ?? code;
+  }
+
+  /** A district's centre, or the middle of Kerala for an unknown one. */
+  centreOf(district: string | null | undefined): { lat: number; lng: number } {
+    return (district && this.districtCentres()[district]) || { lat: 10.35, lng: 76.45 };
+  }
+
+  categorySkills(code: string): string[] {
+    return this.categories().find(c => c.code === code)?.skills ?? [];
   }
 }

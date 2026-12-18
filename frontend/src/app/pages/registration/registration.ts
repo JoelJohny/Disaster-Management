@@ -27,13 +27,21 @@ export class Registration {
   readonly submitted = signal(false);
   readonly banner = signal<string | null>(null);
 
+  readonly roles = [
+    { value: 'VICTIM',    title: 'I need help',      hint: 'Submit and track requests' },
+    { value: 'VOLUNTEER', title: 'I can volunteer',  hint: 'Needs admin approval' },
+    { value: 'DONOR',     title: 'I want to donate', hint: 'Money or supplies' },
+  ] as const;
+
   readonly form = this.fb.group(
     {
       fullName: ['', [Validators.required, Validators.minLength(2)]],
       email: ['', [Validators.required, Validators.email]],
       phone: ['', [Validators.required, Validators.pattern(/^(\+?91[\s-]?)?[6-9]\d{4}[\s-]?\d{5}$/)]],
       district: ['', [Validators.required]],
-      role: ['VICTIM' as 'VICTIM' | 'VOLUNTEER', [Validators.required]],
+      role: ['VICTIM' as 'VICTIM' | 'VOLUNTEER' | 'DONOR', [Validators.required]],
+      // Volunteers only: what they can do, so requests can be matched to them.
+      skillCodes: [[] as string[]],
       password: ['', [
         Validators.required, Validators.minLength(8),
         Validators.pattern(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).+$/),
@@ -45,6 +53,15 @@ export class Registration {
   );
 
   constructor() { this.ref.load(); }
+
+  hasSkill(code: string): boolean {
+    return this.form.controls.skillCodes.value.includes(code);
+  }
+
+  toggleSkill(code: string): void {
+    const c = this.form.controls.skillCodes;
+    c.setValue(c.value.includes(code) ? c.value.filter(s => s !== code) : [...c.value, code]);
+  }
 
   invalid(name: string): boolean {
     const c = this.form.get(name)!;
@@ -80,7 +97,9 @@ export class Registration {
 
     this.busy.set(true);
     try {
-      await this.auth.register(this.form.getRawValue());
+      const v = this.form.getRawValue();
+      // Skills belong to volunteers only; the server refuses them on any other role.
+      await this.auth.register({ ...v, skillCodes: v.role === 'VOLUNTEER' ? v.skillCodes : [] });
       await this.router.navigateByUrl(this.auth.home());
     } catch (e) {
       const err = e as ApiError;

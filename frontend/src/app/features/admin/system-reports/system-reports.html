@@ -1,7 +1,7 @@
 <div class="mb-5 flex flex-wrap items-start gap-3">
   <div class="min-w-0 flex-1">
     <h1 class="text-xl font-semibold text-gray-900">Reports</h1>
-    <p class="mt-0.5 text-sm text-gray-600">Help requests by category and status.</p>
+    <p class="mt-0.5 text-sm text-gray-600">Aggregates over live data. Each report downloads as CSV.</p>
   </div>
   <button type="button" (click)="downloadCsv()" [disabled]="downloading() || loading()"
           class="rounded-lg bg-blue-800 px-4 py-2.5 text-sm font-semibold text-white
@@ -10,55 +10,66 @@
   </button>
 </div>
 
+<div class="mb-4 flex flex-wrap gap-1.5 border-b border-gray-200" role="tablist">
+  @for (r of reports; track r.name) {
+    <button type="button" role="tab" [attr.aria-selected]="active() === r.name" (click)="select(r.name)"
+            class="-mb-px border-b-2 px-3.5 py-2 text-sm font-semibold"
+            [class]="active() === r.name
+              ? 'border-blue-800 text-blue-900'
+              : 'border-transparent text-gray-500 hover:text-gray-800'">
+      {{ r.tab }}
+    </button>
+  }
+</div>
+
 @if (loading() || error()) {
   <app-state-panel [loading]="loading()" [error]="error()" [onRetry]="load.bind(this)"
                    loadingText="Building the report…" />
 } @else {
+  @if (report(); as r) {
+  <div class="mb-3">
+    <h2 class="text-base font-semibold text-gray-900">{{ r.title }}</h2>
+    <p class="text-sm text-gray-600">{{ r.description }}</p>
+  </div>
   <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
     <div class="overflow-x-auto">
       <table class="w-full text-sm">
         <thead>
           <tr class="border-b border-gray-200 text-left">
-            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Category</th>
-            @for (s of statuses; track s) {
-              <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400">
-                {{ label(s) }}
-              </th>
+            @for (c of r.columns; track c.key) {
+              <th class="whitespace-nowrap px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400"
+                  [class.text-right]="c.numeric">{{ c.label }}</th>
             }
-            <th class="px-4 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-gray-400">Total</th>
           </tr>
         </thead>
         <tbody>
-          @for (r of pivot(); track r.category) {
-            <tr class="border-b border-gray-100 hover:bg-gray-50">
-              <td class="px-4 py-3 font-medium text-gray-900">{{ r.category }}</td>
-              @for (s of statuses; track s) {
-                <td class="px-4 py-3 text-right tabular-nums text-gray-600">{{ r.counts[s] ?? 0 }}</td>
+          @for (row of r.rows; track $index) {
+            <tr class="border-b border-gray-100 hover:bg-gray-50"
+                [class.bg-amber-50]="row['state'] === 'Short'">
+              @for (c of r.columns; track c.key; let first = $first) {
+                <td class="px-4 py-3"
+                    [class]="c.numeric ? 'text-right tabular-nums text-gray-700' : first ? 'font-medium text-gray-900' : 'text-gray-600'">
+                  {{ cell(row[c.key], c.numeric) }}
+                </td>
               }
-              <td class="px-4 py-3 text-right font-bold tabular-nums text-gray-900">{{ r.total }}</td>
             </tr>
           } @empty {
-            <tr><td colspan="7" class="px-4 py-10 text-center text-sm text-gray-500">No data yet.</td></tr>
+            <tr><td [attr.colspan]="r.columns.length" class="px-4 py-10 text-center text-sm text-gray-500">No data yet.</td></tr>
           }
         </tbody>
-        @if (pivot().length) {
+        @if (r.totals && r.rows.length) {
           <tfoot>
             <tr class="border-t-2 border-gray-300 bg-gray-50">
-              <td class="px-4 py-3 font-bold text-gray-900">All categories</td>
-              @for (s of statuses; track s) {
-                <td class="px-4 py-3 text-right font-bold tabular-nums text-gray-900">{{ columnTotal(s) }}</td>
+              @for (c of r.columns; track c.key) {
+                <td class="px-4 py-3 font-bold text-gray-900" [class.text-right]="c.numeric" [class.tabular-nums]="c.numeric">
+                  {{ r.totals![c.key] != null ? cell(r.totals![c.key], c.numeric) : '' }}
+                </td>
               }
-              <td class="px-4 py-3 text-right font-bold tabular-nums text-gray-900">{{ grandTotal() }}</td>
             </tr>
           </tfoot>
         }
       </table>
     </div>
   </div>
-
-  <div class="mt-4 rounded-lg bg-gray-50 px-4 py-3 text-xs text-gray-500">
-    One <code class="rounded bg-gray-200 px-1">GROUP BY category, status</code> over the
-    requests table. This kind of aggregate is why the relational model was chosen over a
-    document store for this project.
-  </div>
+}
 }

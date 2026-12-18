@@ -9,10 +9,15 @@ export interface RequestItem {
   description: string; locationText: string; district: string; peopleCount: number;
   source: string; submittedAt: string; completedAt: string | null;
   disasterTitle: string | null; distanceKm: number | null;
+  locationSource: 'GPS' | 'PIN' | 'DISTRICT';
+  /** Only when the server decided this viewer may have the exact point. */
+  location: { latitude: number; longitude: number; accuracyM: number | null } | null;
   victim: { id: number; fullName: string; phone: string } | null;
   volunteer: { id: number; fullName: string; phone: string; ratingAvg: number | null } | null;
   assignment: { id: number; status: string; progressPct: number; hoursLogged: number | null; completionNotes: string | null } | null;
   hasFeedback: boolean;
+  /** For a volunteer: which of their skills help with this request. Null for anyone else. */
+  skillMatch: string[] | null;
   permissions: { canCancel: boolean; canClaim: boolean; canUpdateStatus: boolean; canLeaveFeedback: boolean };
 }
 
@@ -40,6 +45,8 @@ export class RequestsStore {
   readonly error = signal<string | null>(null);
   readonly page = signal(1);
   readonly pageSize = signal(10);
+  /** What the last list's distances were measured from, as the server reported it. */
+  readonly origin = signal<'LIVE' | 'HOME' | 'DISTRICT' | null>(null);
 
   async load(scope: Scope, filters: Record<string, unknown> = {}): Promise<void> {
     this.loading.set(true);
@@ -51,6 +58,7 @@ export class RequestsStore {
       this.items.set(r.items ?? []);
       this.total.set(r.total ?? 0);
       this.counts.set({ ...EMPTY_COUNTS, ...(r.counts ?? {}) });
+      this.origin.set(r.origin?.kind ?? null);
     } catch (e) {
       this.error.set((e as ApiError).message ?? 'Could not load requests.');
       this.items.set([]);

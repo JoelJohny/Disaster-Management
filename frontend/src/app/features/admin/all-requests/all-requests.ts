@@ -12,6 +12,10 @@ import { STATUS_CLASS, URGENCY_CLASS, label, when } from '../../../shared/ui';
 interface VolunteerOption {
   id: number; fullName: string; district: string;
   completedCount: number; ratingAvg: number | null; activeTasks: number;
+  skills: string[]; matchingSkills: string[];
+  /** The volunteer's saved base, when distance is measured from it; null means their district centre. */
+  base: string | null;
+  distanceKm: number | null; withinRadius: boolean | null;
 }
 
 const FILTERS = ['ALL', 'SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const;
@@ -83,12 +87,20 @@ export class AllRequests {
     this.load();
   }
 
+  /**
+   * The server ranks the candidates against this request — matching skills
+   * first, then fewest active tasks, then distance — so the best choice is at
+   * the top and preselected when its skills fit.
+   */
   async openAssign(r: RequestItem): Promise<void> {
     this.assigning.set(r);
     this.chosenVolunteer = null;
+    this.volunteers.set([]);
     try {
-      const v = await firstValueFrom(this.api.get<any>('/volunteers'));
-      this.volunteers.set(v.items ?? []);
+      const v = await firstValueFrom(this.api.get<any>('/volunteers', { requestId: r.id }));
+      const items: VolunteerOption[] = v.items ?? [];
+      this.volunteers.set(items);
+      if (items[0]?.matchingSkills.length) this.chosenVolunteer = items[0].id;
     } catch {
       this.volunteers.set([]);
     }

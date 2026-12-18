@@ -1,0 +1,98 @@
+<div class="mb-5 flex flex-wrap items-start gap-3">
+  <div class="min-w-0 flex-1">
+    <h1 class="text-xl font-semibold text-gray-900">Audit log</h1>
+    <p class="mt-0.5 text-sm text-gray-600">
+      Every sign-in, disclosure of personal data, and change to requests, camps, stock and donations —
+      with who did it and from which address. It cannot be edited.
+    </p>
+  </div>
+  <button type="button" (click)="exportCsv()" [disabled]="downloading()"
+          class="rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-gray-50 disabled:opacity-50">
+    {{ downloading() ? 'Preparing…' : '⤓ Export CSV' }}
+  </button>
+</div>
+
+<div class="mb-4 flex flex-wrap items-end gap-3 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+  <div>
+    <label for="group" class="mb-1 block text-xs font-semibold text-gray-600">Kind of action</label>
+    <select id="group" [(ngModel)]="group" (ngModelChange)="refilter()"
+            class="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm">
+      @for (g of groups; track g[0]) { <option [value]="g[0]">{{ g[1] }}</option> }
+    </select>
+  </div>
+  <div class="min-w-48 flex-1">
+    <label for="search" class="mb-1 block text-xs font-semibold text-gray-600">Search</label>
+    <input id="search" [(ngModel)]="search" (ngModelChange)="onSearch()" placeholder="Name, email, detail or IP"
+           class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-600">
+  </div>
+  <div>
+    <label for="from" class="mb-1 block text-xs font-semibold text-gray-600">From</label>
+    <input id="from" type="date" [(ngModel)]="from" (ngModelChange)="refilter()"
+           class="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+  </div>
+  <div>
+    <label for="to" class="mb-1 block text-xs font-semibold text-gray-600">To</label>
+    <input id="to" type="date" [(ngModel)]="to" (ngModelChange)="refilter()"
+           class="rounded-lg border border-gray-300 px-3 py-2 text-sm">
+  </div>
+  <label class="flex items-center gap-2 pb-2 text-sm text-gray-700">
+    <input type="checkbox" [(ngModel)]="piiOnly" (ngModelChange)="refilter()" class="h-4 w-4 rounded border-gray-300">
+    Personal data disclosed only
+  </label>
+</div>
+
+@if (loading() || error()) {
+  <app-state-panel [loading]="loading()" [error]="error()" [onRetry]="load.bind(this)" loadingText="Loading the audit log…" />
+} @else {
+  <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div class="overflow-x-auto">
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b border-gray-200 text-left">
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">When</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Action</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">By</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Record</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">Detail</th>
+            <th class="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-gray-400">IP address</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (a of items(); track a.id) {
+            <tr class="border-b border-gray-100 last:border-0" [class.bg-amber-50]="a.piiRevealed">
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-gray-500">{{ dateTime(a.occurredAt) }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5">
+                <span class="font-medium text-gray-900">{{ actionLabel(a.action) }}</span>
+                @if (a.piiRevealed) {
+                  <span class="ml-1 rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">personal data</span>
+                }
+              </td>
+              <td class="px-4 py-2.5">
+                @if (a.actorName) {
+                  <span class="text-gray-900">{{ a.actorName }}</span>
+                  <span class="block text-xs text-gray-500">{{ label(a.actorRole) }}</span>
+                } @else { <span class="text-gray-400">—</span> }
+              </td>
+              <td class="whitespace-nowrap px-4 py-2.5 text-xs text-gray-600">
+                {{ label(a.entityType) }}@if (a.entityId) { #{{ a.entityId }} }
+              </td>
+              <td class="max-w-xs px-4 py-2.5 text-xs text-gray-600">{{ a.detail ?? '' }}</td>
+              <td class="whitespace-nowrap px-4 py-2.5 font-mono text-xs text-gray-500">{{ a.ipAddress ?? '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="6" class="px-4 py-10 text-center text-sm text-gray-500">Nothing matches these filters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="flex items-center justify-between border-t border-gray-200 px-4 py-3 text-sm">
+      <p class="text-gray-500">Page {{ page() }} of {{ totalPages }} · {{ total() }} entries</p>
+      <div class="flex gap-2">
+        <button type="button" (click)="goPage(page() - 1)" [disabled]="page() === 1"
+                class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50 disabled:opacity-40">Previous</button>
+        <button type="button" (click)="goPage(page() + 1)" [disabled]="page() >= totalPages"
+                class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50 disabled:opacity-40">Next</button>
+      </div>
+    </div>
+  </div>
+}

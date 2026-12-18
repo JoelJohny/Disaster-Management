@@ -1,14 +1,33 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from '../../../core/services/api';
 import { ToastService } from '../../../core/services/toast';
 import { StatePanel } from '../../../shared/state-panel';
-import { label } from '../../../shared/ui';
+import { saveBlob } from '../../../shared/ui';
 
-interface Row { category: string; status: string; count: number; }
+interface Report {
+  name: string;
+  title: string;
+  description: string;
+  columns: { key: string; label: string; numeric?: boolean }[];
+  rows: Record<string, string | number | null>[];
+  totals?: Record<string, string | number | null>;
+}
 
-const STATUSES = ['SUBMITTED', 'ASSIGNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const;
+const REPORTS = [
+  { name: 'request-summary', tab: 'Requests' },
+  { name: 'response-times', tab: 'Response times' },
+  { name: 'volunteer-performance', tab: 'Volunteers' },
+  { name: 'district-summary', tab: 'Districts' },
+  { name: 'donations', tab: 'Donations' },
+  { name: 'inventory', tab: 'Camp stock' },
+] as const;
 
+/**
+ * Analytical reports. Every report comes back from the server in the same
+ * shape — columns, rows, optional totals — so this one table renders all six,
+ * and every one downloads as CSV from the same endpoint with ?format=csv.
+ */
 @Component({
   selector: 'app-system-reports',
   imports: [StatePanel],
@@ -19,42 +38,26 @@ export class SystemReports {
   private api = inject(Api);
   private toast = inject(ToastService);
 
-  readonly rows = signal<Row[]>([]);
+  readonly reports = REPORTS;
+  readonly active = signal<string>(REPORTS[0].name);
+  readonly report = signal<Report | null>(null);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly downloading = signal(false);
 
-  readonly statuses = STATUSES;
-  readonly label = label;
-
-  /** Pivot the flat (category, status, count) rows into a cross-tab. */
-  readonly pivot = computed(() => {
-    const byCat = new Map<string, Record<string, number>>();
-    for (const r of this.rows()) {
-      if (!byCat.has(r.category)) byCat.set(r.category, {});
-      byCat.get(r.category)![r.status] = r.count;
-    }
-    return [...byCat.entries()].map(([category, counts]) => ({
-      category,
-      counts,
-      total: Object.values(counts).reduce((a, b) => a + b, 0),
-    }));
-  });
-
-  readonly grandTotal = computed(() => this.pivot().reduce((a, r) => a + r.total, 0));
-
-  columnTotal(status: string): number {
-    return this.pivot().reduce((a, r) => a + (r.counts[status] ?? 0), 0);
-  }
-
   constructor() { this.load(); }
+
+  select(name: string): void {
+    if (name === this.active()) return;
+    this.active.set(name);
+    this.load();
+  }
 
   async load(): Promise<void> {
     this.loading.set(true);
     this.error.set(null);
     try {
-      const r = await firstValueFrom(this.api.get<any>('/reports/request-summary'));
-      this.rows.set(r.items ?? []);
+      this.report.set(await firstValueFrom(this.api.get<Report>(`/reports/${this.active()}`)));
     } catch (e) {
       this.error.set((e as ApiError).message ?? 'Could not load the report.');
     } finally {
@@ -63,22 +66,20 @@ export class SystemReports {
   }
 
   async downloadCsv(): Promise<void> {
+    const name = this.active();
     this.downloading.set(true);
     try {
-      const blob = await firstValueFrom(
-        this.api.getBlob('/reports/request-summary', { format: 'csv' }),
-      );
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'request-summary.csv';
-      a.click();
-      URL.revokeObjectURL(url);
-      this.toast.success('Downloaded', 'request-summary.csv');
+      saveBlob(await firstValueFrom(this.api.getBlob(`/reports/${name}`, { format: 'csv' })), `${name}.csv`);
+      this.toast.success('Downloaded', `${name}.csv`);
     } catch (e) {
       this.toast.error('Could not download', (e as ApiError).message);
     } finally {
       this.downloading.set(false);
     }
+  }
+
+  cell(v: string | number | null | undefined, numeric?: boolean): string {
+    if (v == null || v === '') return '—';
+    return numeric && typeof v === 'number' ? v.toLocaleString('en-IN') : String(v);
   }
 }

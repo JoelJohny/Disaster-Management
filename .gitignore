@@ -97,3 +97,6 @@ $RECYCLE.BIN/
 # The synopsis and report .docx files are submitted to the university, not
 # published with the source. The folder stays local.
 project file/
+Project submit file/
+abstract/
+report 2/

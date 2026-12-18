@@ -51,7 +51,7 @@
 
 <!-- role filter -->
 <div class="mb-4 flex flex-wrap gap-2">
-  @for (r of ['', 'ADMIN', 'VOLUNTEER', 'VICTIM']; track r) {
+  @for (r of ['', 'ADMIN', 'VOLUNTEER', 'VICTIM', 'DONOR']; track r) {
     <button type="button" (click)="setRole(r)"
             class="flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-semibold"
             [class]="roleFilter() === r

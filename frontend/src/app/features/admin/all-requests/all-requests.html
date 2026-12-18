@@ -112,15 +112,21 @@
 <!-- assign dialog -->
 @if (assigning(); as req) {
   <div class="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-5"
-       (click)="$event.target === $event.currentTarget && assigning.set(null)">
+       (click)="$event.target === $event.currentTarget ? assigning.set(null) : undefined">
     <div class="w-full max-w-md rounded-xl bg-white shadow-xl" role="dialog" aria-modal="true">
       <div class="border-b border-gray-200 px-5 py-4">
         <h3 class="text-base font-semibold text-gray-900">Assign {{ req.reference }}</h3>
         <p class="mt-0.5 text-sm text-gray-600">{{ req.categoryName }} · {{ req.locationText }}</p>
       </div>
-      <div class="max-h-80 overflow-y-auto px-5 py-4">
+      <p class="border-b border-gray-100 bg-gray-50 px-5 py-2 text-xs text-gray-500">
+        Ranked for this request: matching skills first, then fewest active tasks, then distance.
+        @if (ref.categorySkills(req.categoryCode).length) {
+          Skills that help: <strong>{{ ref.categorySkills(req.categoryCode).join(', ') }}</strong>.
+        }
+      </p>
+      <div class="max-h-96 overflow-y-auto px-5 py-4">
         @for (v of volunteers(); track v.id) {
-          <label class="mb-2 flex cursor-pointer items-center gap-3 rounded-lg border-2 p-3"
+          <label class="mb-2 flex cursor-pointer items-start gap-3 rounded-lg border-2 p-3"
                  [class]="chosenVolunteer === v.id ? 'border-blue-700 bg-blue-50' : 'border-gray-200'">
             <input type="radio" name="vol" [value]="v.id" [(ngModel)]="chosenVolunteer" class="sr-only">
             <div class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-semibold text-blue-800">
@@ -129,10 +135,19 @@
             <div class="min-w-0 flex-1">
               <p class="text-sm font-semibold text-gray-900">{{ v.fullName }}</p>
               <p class="text-xs text-gray-500">
-                {{ v.district }} · {{ v.completedCount }} completed
+                @if (v.base) { {{ v.base }} <span class="text-gray-400">(base)</span> } @else { {{ v.district }} <span class="text-gray-400">(district centre)</span> }
+                @if (v.distanceKm != null) { · {{ v.distanceKm }} km away }
+                @if (v.withinRadius === false) { <span class="text-amber-700">(beyond their radius)</span> }
+                · {{ v.activeTasks }} active · {{ v.completedCount }} done
                 @if (v.ratingAvg) { · ★ {{ v.ratingAvg }} }
-                · {{ v.activeTasks }} active
               </p>
+              @if (v.matchingSkills.length) {
+                <p class="mt-1 text-xs font-semibold text-green-800">✓ {{ v.matchingSkills.join(', ') }}</p>
+              } @else {
+                <p class="mt-1 text-xs text-gray-400">
+                  No matching skill{{ v.skills.length ? ' · has ' + v.skills.join(', ') : '' }}
+                </p>
+              }
             </div>
           </label>
         } @empty {

@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from '../../core/services/api';
 import { StatePanel } from '../../shared/state-panel';
-import { STATUS_CLASS, label, when } from '../../shared/ui';
+import { STATUS_CLASS, label, money, when } from '../../shared/ui';
 
 interface AdminDash {
   kpis: {
@@ -11,6 +11,13 @@ interface AdminDash {
     criticalUnassigned: number;
     resolvedThisWeek: number;
     volunteersOnline: number;
+  };
+  logistics: {
+    lowStock: number;
+    campsWithSpace: number;
+    bedsFree: number;
+    pledgesWaiting: number;
+    moneyReceived: number;
   };
   trend: { date: string; count: number }[];
   byType: { code: string; name: string; status: string; n: number }[];
@@ -36,6 +43,7 @@ export class Dashboard {
   readonly STATUS_CLASS = STATUS_CLASS;
   readonly label = label;
   readonly when = when;
+  readonly money = money;
 
   /** Bar heights as percentages of the tallest day. */
   readonly trendBars = computed(() => {

@@ -1,0 +1,122 @@
+<div class="mb-5 flex flex-wrap items-end gap-3">
+  <div class="min-w-0 flex-1">
+    <h1 class="text-xl font-semibold text-gray-900">Live map</h1>
+    <p class="mt-0.5 text-sm text-gray-600">
+      Open requests where they were reported, relief camps, and the zone of each active event.
+      Refreshes every 30 seconds.
+    </p>
+  </div>
+  <div class="flex items-center gap-3 text-xs text-gray-500">
+    @if (data(); as d) { <span>Updated {{ when(d.generatedAt) }}</span> }
+    <button type="button" (click)="load()"
+            class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 font-semibold text-gray-700 hover:bg-gray-50">
+      ↻ Refresh
+    </button>
+  </div>
+</div>
+
+@if (error()) {
+  <div class="mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+    {{ error() }}
+  </div>
+}
+
+<!-- figures -->
+<div class="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+  <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Waiting</p>
+    <p class="mt-1 text-2xl font-semibold text-gray-900">{{ waiting().length }}</p>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Volunteer on the way</p>
+    <p class="mt-1 text-2xl font-semibold text-gray-900">{{ underway().length }}</p>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">With an exact point</p>
+    <p class="mt-1 text-2xl font-semibold text-gray-900">{{ gpsShare() }}%</p>
+  </div>
+  <div class="rounded-xl border border-gray-200 bg-white px-4 py-3 shadow-sm">
+    <p class="text-xs font-semibold uppercase tracking-wide text-gray-500">Camps with space</p>
+    <p class="mt-1 text-2xl font-semibold text-gray-900">{{ campsWithSpace() }}</p>
+  </div>
+</div>
+
+<div class="grid gap-4 lg:grid-cols-[1fr_300px]">
+
+  <!-- map -->
+  <section class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+    <div class="flex flex-wrap items-center gap-2 border-b border-gray-200 px-4 py-2.5 text-xs">
+      <span class="font-semibold text-gray-700">Show</span>
+      @for (l of LAYERS; track l.key) {
+        <button type="button" (click)="toggle(l.key)" [attr.aria-pressed]="show()[l.key]"
+                class="rounded-full border px-2.5 py-1 font-semibold"
+                [class]="show()[l.key]
+                  ? 'border-blue-800 bg-blue-800 text-white'
+                  : 'border-gray-300 bg-white text-gray-600 hover:bg-gray-50'">
+          {{ l.label }}
+        </button>
+      }
+    </div>
+    <!-- isolate: Leaflet's panes use z-index 400–1000, which would otherwise
+         paint over the sticky header and the dialogs. -->
+    <div class="relative isolate z-0">
+      <div #host class="h-[calc(100vh-330px)] min-h-[420px] w-full bg-gray-100"></div>
+      @if (loading()) {
+        <div class="absolute inset-0 z-[1000] grid place-items-center bg-white/60 text-sm text-gray-600">
+          Loading the map…
+        </div>
+      }
+      @if (tilesFailed()) {
+        <p class="absolute inset-x-3 bottom-3 z-[1000] rounded bg-white/95 px-3 py-1.5 text-xs text-gray-600 shadow">
+          The map background needs an internet connection. Every marker is still in its correct position.
+        </p>
+      }
+    </div>
+    <!-- legend -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-gray-200 px-4 py-2.5 text-xs text-gray-600">
+      @for (u of ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']; track u) {
+        <span class="inline-flex items-center gap-1.5">
+          <span class="h-2.5 w-2.5 rounded-full" [style.background]="URGENCY_COLOR[u]"></span>{{ label(u) }}
+        </span>
+      }
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-full border-2 border-gray-500"></span>Volunteer on the way
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="h-2.5 w-2.5 rounded-full border-2 border-dashed border-gray-500"></span>Approximate position
+      </span>
+      <span class="inline-flex items-center gap-1.5">
+        <span class="grid h-3.5 w-3.5 place-items-center rounded bg-green-700 text-[9px] text-white">⌂</span>Camp
+      </span>
+    </div>
+  </section>
+
+  <!-- waiting list -->
+  <section class="rounded-xl border border-gray-200 bg-white shadow-sm lg:max-h-[calc(100vh-240px)] lg:overflow-y-auto">
+    <div class="border-b border-gray-200 px-4 py-3">
+      <h2 class="text-sm font-semibold text-gray-900">Waiting for a volunteer</h2>
+      <p class="text-xs text-gray-500">Most urgent first. Select one to find it on the map.</p>
+    </div>
+    @for (r of waiting(); track r.id) {
+      <button type="button" (click)="focus(r)"
+              class="flex w-full items-start gap-3 border-b border-gray-100 px-4 py-3 text-left last:border-0 hover:bg-gray-50">
+        <span class="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" [style.background]="URGENCY_COLOR[r.urgency]"></span>
+        <span class="min-w-0 flex-1">
+          <span class="block truncate text-sm font-semibold text-gray-900">{{ r.categoryName }}</span>
+          <span class="block truncate text-xs text-gray-600">{{ r.locationText }}</span>
+          <span class="block text-xs text-gray-400">
+            {{ r.reference }} · {{ when(r.submittedAt) }}
+            @if (r.locationSource === 'DISTRICT') { · approx. }
+          </span>
+        </span>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold" [class]="URGENCY_CLASS[r.urgency]">
+          {{ label(r.urgency) }}
+        </span>
+      </button>
+    } @empty {
+      @if (!loading()) {
+        <p class="px-4 py-10 text-center text-sm text-gray-500">Every open request has a volunteer.</p>
+      }
+    }
+  </section>
+</div>

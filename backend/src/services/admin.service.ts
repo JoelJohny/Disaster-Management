@@ -1,7 +1,7 @@
 import { q, q1, exec, tx } from '../db/pool.js';
 import { badRequest, notFound } from '../lib/errors.js';
 import { addAudit, addNotification, DISASTER_STATE_SQL } from '../repositories/requests.repo.js';
-import { coordsFor } from '../lib/geo.js';
+import { coordsFor, originFor } from '../lib/geo.js';
 import type { AuthUser } from '../middleware/auth.js';
 
 // ------------------------------------------------------------ users -------
@@ -158,6 +158,40 @@ export async function createDisaster(admin: AuthUser, input: any) {
   return toDisasterDto(row);
 }
 
+export async function updateDisaster(admin: AuthUser, id: number, input: any) {
+  const { lat, lng } = coordsFor(input.district);
+  const res = await exec(
+    `UPDATE disasters
+        SET title = ?, type = ?, severity = ?, district = ?, latitude = ?, longitude = ?, radius_km = ?,
+            helpline_number = ?, description = ?, start_date = ?, end_date = ?
+      WHERE id = ?`,
+    [input.title, input.type, input.severity, input.district, lat, lng, input.radiusKm,
+     input.helplineNumber ?? null, input.description ?? null,
+     new Date(input.startDate), input.endDate ? new Date(input.endDate) : null, id],
+  );
+  if (res.affectedRows !== 1) throw notFound('Event not found.');
+  await addAudit(null, admin.id, 'disaster.update', 'disaster', id, false, input.title);
+  const row = await q1<any>(`SELECT d.*, ${DISASTER_STATE_SQL} AS state FROM disasters d WHERE d.id = ?`, [id]);
+  return toDisasterDto(row);
+}
+
+/**
+ * Declare an active event over, now. Its state is still derived — this sets
+ * the end date, and the state follows from it — so "resolved" can never
+ * disagree with the dates the way a stored status could.
+ */
+export async function resolveDisaster(admin: AuthUser, id: number) {
+  const d = await q1<any>(`SELECT d.id, d.title, ${DISASTER_STATE_SQL} AS state FROM disasters d WHERE d.id = ?`, [id]);
+  if (!d) throw notFound('Event not found.');
+  if (d.state !== 'ACTIVE') {
+    throw badRequest(`Only an active event can be resolved; ${d.title} is ${d.state.toLowerCase()}.`, 'NOT_ACTIVE');
+  }
+  await exec(`UPDATE disasters SET end_date = UTC_TIMESTAMP(3) WHERE id = ?`, [id]);
+  await addAudit(null, admin.id, 'disaster.resolve', 'disaster', id, false, d.title);
+  const row = await q1<any>(`SELECT d.*, ${DISASTER_STATE_SQL} AS state FROM disasters d WHERE d.id = ?`, [id]);
+  return toDisasterDto(row);
+}
+
 // -------------------------------------------------------- dashboard -------
 export async function adminDashboard() {
   const [openRow, critRow, doneRow, onlineRow] = await Promise.all([
@@ -194,12 +228,30 @@ export async function adminDashboard() {
       ORDER BY e.occurred_at DESC LIMIT 12`,
   );
 
+  // Relief logistics at a glance: shortages, shelter space, donations waiting.
+  const logistics = await q1<any>(
+    `SELECT
+       (SELECT COUNT(*) FROM camp_inventory ci JOIN relief_camps c ON c.id = ci.camp_id
+         WHERE c.status <> 'CLOSED' AND ci.quantity < ci.min_quantity)              AS low_stock,
+       (SELECT COUNT(*) FROM relief_camps WHERE status = 'OPEN' AND current_occupancy < capacity) AS camps_with_space,
+       (SELECT COALESCE(SUM(capacity - current_occupancy), 0) FROM relief_camps WHERE status = 'OPEN') AS beds_free,
+       (SELECT COUNT(*) FROM donations WHERE status = 'PLEDGED')                  AS pledges_waiting,
+       (SELECT COALESCE(SUM(amount), 0) FROM donations
+         WHERE status = 'RECEIVED' AND type = 'MONEY')                             AS money_received`);
+
   return {
     kpis: {
       openRequests: Number(openRow?.n ?? 0),
       criticalUnassigned: Number(critRow?.n ?? 0),
       resolvedThisWeek: Number(doneRow?.n ?? 0),
       volunteersOnline: Number(onlineRow?.n ?? 0),
+    },
+    logistics: {
+      lowStock: Number(logistics?.low_stock ?? 0),
+      campsWithSpace: Number(logistics?.camps_with_space ?? 0),
+      bedsFree: Number(logistics?.beds_free ?? 0),
+      pledgesWaiting: Number(logistics?.pledges_waiting ?? 0),
+      moneyReceived: Number(logistics?.money_received ?? 0),
     },
     trend: trend.map(t => ({ date: String(t.d), count: Number(t.n) })),
     byType,
@@ -215,20 +267,30 @@ export async function adminDashboard() {
 }
 
 export async function volunteerDashboard(user: AuthUser) {
-  const [profile, available, activeCount] = await Promise.all([
-    q1<any>(
-      `SELECT vp.*, GROUP_CONCAT(s.name ORDER BY s.name) AS skills
-         FROM volunteer_profiles vp
-         LEFT JOIN volunteer_skills vs ON vs.user_id = vp.user_id
-         LEFT JOIN skills s            ON s.id = vs.skill_id
-        WHERE vp.user_id = ? GROUP BY vp.id`,
-      [user.id],
-    ),
-    q1<{ n: number }>(
-      `SELECT COUNT(*) n FROM requests r
-        WHERE r.status='SUBMITTED'
-          AND NOT EXISTS (SELECT 1 FROM assignments a
-                           WHERE a.request_id=r.id AND a.status IN ('ASSIGNED','IN_PROGRESS'))`),
+  const { lat, lng, kind: originKind } = originFor(user);
+  const profile = await q1<any>(
+    `SELECT vp.*, GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR '|') AS skills
+       FROM volunteer_profiles vp
+       LEFT JOIN volunteer_skills vs ON vs.user_id = vp.user_id
+       LEFT JOIN skills s            ON s.id = vs.skill_id
+      WHERE vp.user_id = ? GROUP BY vp.id`,
+    [user.id],
+  );
+  const radiusM = Number(profile?.service_radius_km ?? 10) * 1000;
+
+  // "Available nearby" means inside the radius the volunteer said they would
+  // travel, measured from their saved base (or their district centre without
+  // one) — and of those, how many their skills suit.
+  const [available, activeCount] = await Promise.all([
+    q1<{ n: number; matching: number }>(
+      `SELECT COUNT(*) AS n,
+              SUM(EXISTS (SELECT 1 FROM category_skills cs
+                            JOIN volunteer_skills vs ON vs.skill_id = cs.skill_id AND vs.user_id = ?
+                           WHERE cs.category_id = r.category_id)) AS matching
+         FROM requests r
+        WHERE r.status = 'SUBMITTED'
+          AND ST_Distance_Sphere(POINT(?, ?), POINT(r.longitude, r.latitude)) <= ?`,
+      [user.id, lng, lat, radiusM]),
     q1<{ n: number }>(
       `SELECT COUNT(*) n FROM assignments
         WHERE volunteer_id=? AND status IN ('ASSIGNED','IN_PROGRESS')`, [user.id]),
@@ -236,6 +298,9 @@ export async function volunteerDashboard(user: AuthUser) {
 
   return {
     availableNearby: Number(available?.n ?? 0),
+    // What "nearby" is measured from: the volunteer's saved base, or their district centre.
+    originKind,
+    matchingNearby: Number(available?.matching ?? 0),
     activeTasks: Number(activeCount?.n ?? 0),
     completedCount: Number(profile?.completed_count ?? 0),
     hoursLogged: Number(profile?.hours_logged ?? 0),
@@ -243,12 +308,12 @@ export async function volunteerDashboard(user: AuthUser) {
     ratingCount: Number(profile?.rating_count ?? 0),
     approvalStatus: profile?.approval_status ?? 'PENDING',
     serviceRadiusKm: Number(profile?.service_radius_km ?? 10),
-    skills: profile?.skills ? String(profile.skills).split(',') : [],
+    skills: profile?.skills ? String(profile.skills).split('|') : [],
   };
 }
 
 export async function victimDashboard(user: AuthUser) {
-  const { lat, lng } = coordsFor(user.district);
+  const { lat, lng, kind: originKind } = originFor(user);
 
   const [openCount, totalCount, disaster, camp] = await Promise.all([
     q1<{ n: number }>(
@@ -259,7 +324,7 @@ export async function victimDashboard(user: AuthUser) {
       `SELECT d.*, ${DISASTER_STATE_SQL} AS state FROM disasters d
         WHERE d.district = ?
           AND d.start_date <= UTC_TIMESTAMP(3)
-          AND (d.end_date IS NULL OR d.end_date >= UTC_TIMESTAMP(3))
+          AND (d.end_date IS NULL OR d.end_date > UTC_TIMESTAMP(3))
         ORDER BY d.severity DESC LIMIT 1`,
       [user.district]),
     q1<any>(
@@ -272,6 +337,8 @@ export async function victimDashboard(user: AuthUser) {
 
   return {
     openRequests: Number(openCount?.n ?? 0),
+    // What "nearest camp" is measured from: the saved home, or the district centre.
+    originKind,
     totalRequests: Number(totalCount?.n ?? 0),
     activeDisaster: disaster ? toDisasterDto(disaster) : null,
     nearestCamp: camp
@@ -285,13 +352,56 @@ export async function victimDashboard(user: AuthUser) {
   };
 }
 
-// ----------------------------------------------------------- report -------
-export async function requestSummary() {
-  const rows = await q<any>(
-    `SELECT c.name AS category, r.status, COUNT(*) n
-       FROM requests r JOIN request_categories c ON c.id = r.category_id
-      GROUP BY c.name, r.status
-      ORDER BY c.name`,
-  );
-  return rows.map(r => ({ category: r.category, status: r.status, count: Number(r.n) }));
+// -------------------------------------------------------------- map -------
+/**
+ * The administrator's live operations picture: every open request at its
+ * stored point, every camp with its occupancy, and the zone of each active
+ * event. Administrators only — it is every stranded household's exact location
+ * on one screen, which is exactly why it is useful and exactly why nobody else
+ * may have it.
+ */
+export async function operationsMap() {
+  const [requests, camps, disasters] = await Promise.all([
+    q<any>(
+      `SELECT r.id, r.reference, r.urgency, r.status, r.people_count, r.location_text,
+              r.district, r.latitude, r.longitude, r.location_source, r.gps_accuracy_m,
+              r.submitted_at, c.code AS category_code, c.name AS category_name,
+              vol.full_name AS volunteer_name
+         FROM requests r
+         JOIN request_categories c ON c.id = r.category_id
+         LEFT JOIN assignments a ON a.active_request_id = r.id
+         LEFT JOIN users vol     ON vol.id = a.volunteer_id
+        WHERE r.status IN ('SUBMITTED','ASSIGNED','IN_PROGRESS')
+        ORDER BY r.urgency + 0 DESC, r.submitted_at ASC`),
+    q<any>(`SELECT * FROM relief_camps ORDER BY name`),
+    q<any>(
+      `SELECT d.id, d.title, d.severity, d.latitude, d.longitude, d.radius_km
+         FROM disasters d
+        WHERE ${DISASTER_STATE_SQL} = 'ACTIVE'`),
+  ]);
+
+  return {
+    requests: requests.map(r => ({
+      id: r.id, reference: r.reference,
+      categoryCode: r.category_code, categoryName: r.category_name,
+      urgency: r.urgency, status: r.status, peopleCount: r.people_count,
+      locationText: r.location_text, district: r.district,
+      latitude: r.latitude, longitude: r.longitude,
+      locationSource: r.location_source, accuracyM: r.gps_accuracy_m,
+      submittedAt: new Date(r.submitted_at).toISOString(),
+      volunteerName: r.volunteer_name ?? null,
+    })),
+    camps: camps.map(c => ({
+      id: c.id, name: c.name, address: c.address, district: c.district,
+      capacity: c.capacity, currentOccupancy: c.current_occupancy,
+      status: c.status, contactPhone: c.contact_phone,
+      latitude: c.latitude, longitude: c.longitude,
+    })),
+    disasters: disasters.map(d => ({
+      id: d.id, title: d.title, severity: d.severity,
+      latitude: d.latitude, longitude: d.longitude, radiusKm: d.radius_km,
+    })),
+    generatedAt: new Date().toISOString(),
+  };
 }
+

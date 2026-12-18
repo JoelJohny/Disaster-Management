@@ -41,8 +41,13 @@ GRANT UPDATE, DELETE ON drms.requests              TO 'drms_app'@'%';
 GRANT UPDATE, DELETE ON drms.assignments           TO 'drms_app'@'%';
 GRANT UPDATE, DELETE ON drms.feedback              TO 'drms_app'@'%';
 GRANT UPDATE, DELETE ON drms.notifications         TO 'drms_app'@'%';
+GRANT UPDATE, DELETE ON drms.category_skills       TO 'drms_app'@'%';
+GRANT UPDATE, DELETE ON drms.items                 TO 'drms_app'@'%';
+GRANT UPDATE, DELETE ON drms.camp_inventory        TO 'drms_app'@'%';
+GRANT UPDATE, DELETE ON drms.donations             TO 'drms_app'@'%';
 
 -- drms.request_status_events  — deliberately omitted: SELECT + INSERT only.
 -- drms.audit_logs             — deliberately omitted: SELECT + INSERT only.
+-- drms.stock_movements        — deliberately omitted: SELECT + INSERT only.
 
 FLUSH PRIVILEGES;

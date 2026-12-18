@@ -86,55 +86,113 @@
     <!-- ───────── step 2 ───────── -->
     @if (step() === 2) {
       <div formGroupName="location">
-        <div class="mb-5">
-          <label for="district" class="mb-1.5 block text-sm font-semibold text-gray-800">District</label>
-          <select id="district" formControlName="district"
-                  class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
-                  [class.border-red-500]="invalid('location.district')"
-                  [class.bg-red-50]="invalid('location.district')"
-                  [class.border-gray-300]="!invalid('location.district')">
-            <option value="">— Select your district —</option>
-            @for (d of ref.districts(); track d) { <option [value]="d">{{ d }}</option> }
-          </select>
-          @if (invalid('location.district')) {
-            <p class="mt-1.5 text-xs text-red-700">{{ errorFor('location.district') }}</p>
+        <!-- the pin is the location; district and landmark follow it -->
+        <div class="mb-3">
+          <p class="mb-1.5 text-sm font-semibold text-gray-800">
+            Where is help needed?
+            <span class="font-normal text-gray-500">place the pin on the spot</span>
+          </p>
+          <app-location-picker [value]="pin()" [centre]="mapCentre()" [autoLocate]="autoLocate()"
+                               (picked)="onPicked($event)" height="h-72" />
+        </div>
+
+        <div class="mb-5 rounded-lg border px-4 py-3 text-sm" aria-live="polite"
+             [class]="!pin() ? 'border-blue-200 bg-blue-50'
+                    : fixQuality() === 'fair' || fixQuality() === 'rough' ? 'border-amber-300 bg-amber-50'
+                    : 'border-green-200 bg-green-50'">
+          @if (!pin()) {
+            <p class="font-semibold text-gray-900">No pin yet</p>
+            <p class="mt-0.5 text-xs text-gray-700">
+              Tap the map where help is needed, search for a nearby place, or use your current location.
+              You can also submit without a pin: the request is then placed at the centre of the
+              district, and the volunteer relies on your landmark and phone number to find you.
+            </p>
+          } @else {
+            @switch (pin()!.source === 'GPS' ? fixQuality() : 'pin') {
+              @case ('precise') {
+                <p class="font-semibold text-green-900">📍 Pinned at your current location ({{ accuracyText(pin()!.accuracyM) }})</p>
+                <p class="mt-0.5 text-xs text-green-800">Drag the pin if it is not exactly right. The volunteer who accepts gets directions to it.</p>
+              }
+              @case ('fair') {
+                <p class="font-semibold text-amber-900">Your position is approximate ({{ accuracyText(pin()!.accuracyM) }})</p>
+                <p class="mt-0.5 text-xs text-amber-900">
+                  The true spot is somewhere in the shaded circle. Drag the pin to exactly where help is
+                  needed, or search for a nearby landmark.
+                </p>
+              }
+              @case ('rough') {
+                <p class="font-semibold text-amber-900">Your device could only guess roughly ({{ accuracyText(pin()!.accuracyM) }})</p>
+                <p class="mt-0.5 text-xs text-amber-900">
+                  This usually means it has no GPS and is estimating from Wi-Fi or the network, so the pin may
+                  be in the wrong place entirely. Please move it to where help is needed, or search for a place.
+                </p>
+              }
+              @default {
+                <p class="font-semibold text-green-900">📍 Pin placed on the map</p>
+                <p class="mt-0.5 text-xs text-green-800">The volunteer who accepts gets directions to this point.</p>
+              }
+            }
+            @if (placeLoading()) {
+              <p class="mt-1 text-xs text-gray-600">Looking up the address…</p>
+            } @else if (place()?.label) {
+              <p class="mt-1 text-xs text-gray-700">Near <strong>{{ place()!.label }}</strong></p>
+            }
+            <button type="button" (click)="removePin()" class="mt-1.5 text-xs font-semibold text-gray-700 underline hover:no-underline">
+              Remove the pin
+            </button>
+          }
+          @if (locationNote()) {
+            <p class="mt-1.5 text-xs font-semibold text-gray-800">{{ locationNote() }}</p>
           }
         </div>
 
-        <div class="mb-5">
+        <div class="mb-5 grid gap-4 sm:grid-cols-[1fr_10rem]">
+          <div>
+            <label for="district" class="mb-1.5 block text-sm font-semibold text-gray-800">
+              District <span class="font-normal text-gray-500">{{ pin() ? 'from the pin' : '' }}</span>
+            </label>
+            <select id="district" formControlName="district"
+                    class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
+                    [class.border-red-500]="invalid('location.district')"
+                    [class.bg-red-50]="invalid('location.district')"
+                    [class.border-gray-300]="!invalid('location.district')">
+              <option value="">— Select your district —</option>
+              @for (d of ref.districts(); track d) { <option [value]="d">{{ d }}</option> }
+            </select>
+            @if (invalid('location.district')) {
+              <p class="mt-1.5 text-xs text-red-700">{{ errorFor('location.district') }}</p>
+            }
+          </div>
+          <div>
+            <label for="peopleCount" class="mb-1.5 block text-sm font-semibold text-gray-800">People</label>
+            <input id="peopleCount" type="number" min="1" max="999" formControlName="peopleCount"
+                   class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
+                   [class.border-red-500]="invalid('location.peopleCount')"
+                   [class.bg-red-50]="invalid('location.peopleCount')"
+                   [class.border-gray-300]="!invalid('location.peopleCount')">
+            @if (invalid('location.peopleCount')) {
+              <p class="mt-1.5 text-xs text-red-700">{{ errorFor('location.peopleCount') }}</p>
+            }
+          </div>
+        </div>
+
+        <div>
           <label for="locationText" class="mb-1.5 block text-sm font-semibold text-gray-800">
-            Where exactly?
-            <span class="font-normal text-gray-500">address or a nearby landmark</span>
+            Landmark or address
+            <span class="font-normal text-gray-500">what a stranger would look for</span>
           </label>
           <input id="locationText" formControlName="locationText"
                  class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
                  [class.border-red-500]="invalid('location.locationText')"
                  [class.bg-red-50]="invalid('location.locationText')"
                  [class.border-gray-300]="!invalid('location.locationText')"
-                 placeholder="e.g. near Aluva Metro Station">
+                 placeholder="e.g. blue house behind St. Mary's church, near Aluva Metro Station">
           @if (invalid('location.locationText')) {
             <p class="mt-1.5 text-xs text-red-700">{{ errorFor('location.locationText') }}</p>
+          } @else if (pin() && place()?.label) {
+            <p class="mt-1.5 text-xs text-gray-500">Filled from the map. Add what is not on it — a house colour, a gate, a floor.</p>
           }
         </div>
-
-        <div class="mb-4">
-          <label for="peopleCount" class="mb-1.5 block text-sm font-semibold text-gray-800">
-            How many people need help?
-          </label>
-          <input id="peopleCount" type="number" min="1" max="999" formControlName="peopleCount"
-                 class="w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-blue-600"
-                 [class.border-red-500]="invalid('location.peopleCount')"
-                 [class.bg-red-50]="invalid('location.peopleCount')"
-                 [class.border-gray-300]="!invalid('location.peopleCount')">
-          @if (invalid('location.peopleCount')) {
-            <p class="mt-1.5 text-xs text-red-700">{{ errorFor('location.peopleCount') }}</p>
-          }
-        </div>
-
-        <p class="rounded-lg bg-blue-50 px-4 py-3 text-xs text-gray-700">
-          📍 Distance to volunteers is calculated from your district. No location
-          permission is needed, so this works indoors and on a weak connection.
-        </p>
       </div>
     }
 

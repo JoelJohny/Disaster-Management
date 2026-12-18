@@ -9,6 +9,9 @@ import { STATUS_CLASS, URGENCY_CLASS, label, when, distance } from '../../../sha
 
 interface VolunteerDash {
   availableNearby: number;
+  matchingNearby: number;
+  /** What "nearby" is measured from: the saved base, or the district centre. */
+  originKind: 'HOME' | 'DISTRICT';
   activeTasks: number;
   completedCount: number;
   hoursLogged: number;

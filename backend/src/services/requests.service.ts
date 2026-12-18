@@ -1,7 +1,8 @@
 import { tx, q1, exec } from '../db/pool.js';
+import type { PoolConnection } from 'mysql2/promise';
 import * as repo from '../repositories/requests.repo.js';
-import { coordsFor } from '../lib/geo.js';
-import { badRequest, conflict, forbidden, notFound } from '../lib/errors.js';
+import { coordsFor, haversineKm, nearestDistrict, originFor } from '../lib/geo.js';
+import { badRequest, conflict, forbidden, notFound, validation } from '../lib/errors.js';
 import type { AuthUser } from '../middleware/auth.js';
 import type { CreateRequestBody, RequestDto, RequestStatus } from '@drms/contracts';
 
@@ -58,6 +59,13 @@ export function toDto(row: repo.RequestRow, viewer: AuthUser): RequestDto {
     disasterTitle: row.disaster_title,
     distanceKm: row.distance_km ?? null,
 
+    // Everyone may know whether a precise fix exists; only those entitled to
+    // the victim's identity may have the point itself.
+    locationSource: row.location_source,
+    location: maySeeVictim
+      ? { latitude: row.latitude, longitude: row.longitude, accuracyM: row.gps_accuracy_m }
+      : null,
+
     victim: maySeeVictim
       ? { id: row.victim_id, fullName: row.victim_name, phone: row.victim_phone }
       : null,
@@ -83,6 +91,10 @@ export function toDto(row: repo.RequestRow, viewer: AuthUser): RequestDto {
 
     hasFeedback: Boolean(row.has_feedback),
 
+    skillMatch: viewer.role === 'VOLUNTEER'
+      ? (row.matched_skills ? row.matched_skills.split('|') : [])
+      : null,
+
     permissions: {
       canCancel: isOwner && row.status === 'SUBMITTED',
       canClaim:
@@ -96,7 +108,19 @@ export function toDto(row: repo.RequestRow, viewer: AuthUser): RequestDto {
 }
 
 export async function create(user: AuthUser, input: CreateRequestBody) {
-  const { lat, lng } = coordsFor(input.district);
+  // A device fix or a map pin when there is one, the district centre when
+  // there is not — and the row records which, so nobody mistakes an
+  // approximation for a doorstep.
+  const hasPoint = input.latitude != null && input.longitude != null;
+  if (hasPoint && !nearestDistrict(input.latitude!, input.longitude!).inServiceArea) {
+    throw validation({ latitude: 'That location is outside the area this service covers.' });
+  }
+  const { lat, lng } = hasPoint
+    ? { lat: input.latitude!, lng: input.longitude! }
+    : coordsFor(input.district);
+  const locationSource = !hasPoint ? 'DISTRICT' : input.locationSource === 'PIN' ? 'PIN' : 'GPS';
+  // Only a device fix has an accuracy; a pin is where the person put it.
+  const accuracyM = locationSource === 'GPS' ? Math.round(input.accuracyM!) : null;
 
   const category = await q1<{ id: number }>(
     'SELECT id FROM request_categories WHERE code = ?',
@@ -116,22 +140,71 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
     const [res]: any = await c.execute(
       `INSERT INTO requests
          (reference, user_id, disaster_id, category_id, urgency, status, description,
-          location_text, district, latitude, longitude, people_count, contact_phone, source)
-       VALUES (?, ?, ?, ?, ?, 'SUBMITTED', ?, ?, ?, ?, ?, ?, ?, ?)`,
+          location_text, district, latitude, longitude, location_source, gps_accuracy_m,
+          people_count, contact_phone, source)
+       VALUES (?, ?, ?, ?, ?, 'SUBMITTED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         reference, user.id, disaster?.id ?? null, category.id, input.urgency,
         input.description, input.locationText, input.district, lat, lng,
-        input.peopleCount, contactPhone,
-        (input as any).source === 'SOS' ? 'SOS' : 'WEB',
+        locationSource, accuracyM, input.peopleCount, contactPhone, input.source,
       ],
     );
     const id = res.insertId as number;
 
     await repo.addStatusEvent(c, id, null, 'SUBMITTED', user.id, user.role);
     await repo.addAudit(c, user.id, 'request.create', 'request', id, false, reference);
+    await alertMatchingVolunteers(c, {
+      id, reference, categoryId: category.id, urgency: input.urgency, lat, lng,
+    });
 
     return { id, reference };
   });
+}
+
+/**
+ * Tell every approved volunteer whose skills suit a new request, and whose
+ * service radius reaches it, that it exists — so the doctor hears about the
+ * medical case and the boat operator about the rescue, rather than both
+ * scrolling one undifferentiated list.
+ *
+ * Written in the request's own transaction: a committed request always has its
+ * alerts, and a rolled-back one never sends any. The alert names the category,
+ * urgency and distance only; the victim's identity still waits for acceptance.
+ */
+async function alertMatchingVolunteers(
+  c: PoolConnection,
+  r: { id: number; reference: string; categoryId: number; urgency: string; lat: number; lng: number },
+) {
+  const [rows]: any = await c.execute(
+    `SELECT u.id, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km,
+            rc.name AS category_name,
+            GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR ', ') AS skills
+       FROM users u
+       JOIN volunteer_profiles vp ON vp.user_id = u.id AND vp.approval_status = 'APPROVED'
+       JOIN volunteer_skills vs   ON vs.user_id = u.id
+       JOIN category_skills cs    ON cs.skill_id = vs.skill_id AND cs.category_id = ?
+       JOIN skills s              ON s.id = vs.skill_id
+       JOIN request_categories rc ON rc.id = cs.category_id
+      WHERE u.role = 'VOLUNTEER' AND u.is_active = TRUE
+      GROUP BY u.id, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km, rc.name`,
+    [r.categoryId],
+  );
+  for (const v of rows) {
+    // From the volunteer's saved base, or their district centre without one.
+    const home = originFor({
+      district: v.district,
+      homeLat: v.home_latitude != null ? Number(v.home_latitude) : null,
+      homeLng: v.home_longitude != null ? Number(v.home_longitude) : null,
+    });
+    const km = haversineKm(home.lat, home.lng, r.lat, r.lng);
+    if (km > v.service_radius_km) continue;
+    await repo.addNotification(
+      c, v.id, 'REQUEST_MATCH', 'A request matches your skills',
+      `${v.category_name} (${r.urgency.toLowerCase()}), about ${Math.max(1, Math.round(km))} km away. ` +
+      `Your skills: ${v.skills}.`,
+      `/requests/${r.id}`,
+    );
+  }
 }
 
 /**
@@ -234,6 +307,7 @@ export async function updateAssignment(
       );
       await c.execute(`UPDATE requests SET status='IN_PROGRESS' WHERE id=?`, [a.request_id]);
       await repo.addStatusEvent(c, a.request_id, from, 'IN_PROGRESS', user.id, user.role);
+      await repo.addAudit(c, user.id, 'assignment.start', 'request', a.request_id, false, a.reference);
       return { status: 'IN_PROGRESS' };
     }
 
@@ -269,6 +343,8 @@ export async function updateAssignment(
         c, a.victim_id, 'REQUEST_COMPLETED', 'Request completed',
         `${a.reference} was completed. You can now leave feedback.`, '/victim/my-requests',
       );
+      await repo.addAudit(c, user.id, 'assignment.complete', 'request', a.request_id, false,
+        `${a.reference}, ${input.hoursLogged ?? 0} h`);
       return { status: 'COMPLETED' };
     }
 
@@ -283,6 +359,7 @@ export async function updateAssignment(
       await c.execute(`UPDATE requests SET status='SUBMITTED' WHERE id=?`, [a.request_id]);
       await repo.addStatusEvent(c, a.request_id, from, 'SUBMITTED', user.id, user.role,
         'Released back to the pool');
+      await repo.addAudit(c, user.id, 'assignment.release', 'request', a.request_id, false, a.reference);
       return { status: 'SUBMITTED' };
     }
 
@@ -308,6 +385,7 @@ export async function cancel(user: AuthUser, requestId: number, reason?: string)
       [requestId],
     );
     await repo.addStatusEvent(c, requestId, r.status, 'CANCELLED', user.id, user.role, reason);
+    await repo.addAudit(c, user.id, 'request.cancel', 'request', requestId, false, reason);
     return { status: 'CANCELLED' };
   });
 }
@@ -335,6 +413,8 @@ export async function addFeedback(
     if (e?.errno === 1062) throw conflict('Feedback already submitted for this request.', 'DUPLICATE_FEEDBACK');
     throw e;
   }
+  await repo.addAudit(null, user.id, 'feedback.create', 'request', requestId, false,
+    `${input.rating} of 5`);
 
   if (row.volunteer_id) {
     await exec(

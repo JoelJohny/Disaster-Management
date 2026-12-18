@@ -127,7 +127,7 @@
 <!-- completion dialog -->
 @if (completing(); as task) {
   <div class="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-5"
-       (click)="$event.target === $event.currentTarget && completing.set(null)">
+       (click)="$event.target === $event.currentTarget ? completing.set(null) : undefined">
     <div class="w-full max-w-md rounded-xl bg-white shadow-xl" role="dialog" aria-modal="true">
       <div class="border-b border-gray-200 px-5 py-4">
         <h3 class="text-base font-semibold text-gray-900">Complete {{ task.reference }}</h3>

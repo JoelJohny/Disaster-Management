@@ -1,8 +1,10 @@
 # DisasterAid
 
 A web-based disaster relief coordination system. Victims in a flood-affected district
-submit help requests; volunteers nearby claim and fulfil them; administrators approve
-volunteers, track every request, and report on the response.
+submit geo-tagged help requests; volunteers whose skills suit them are alerted and claim
+them; donors pledge money and supplies and follow them to the camp they reach;
+administrators approve volunteers, run the relief camps and their stock, and report on the
+response.
 
 Built as an MCA final-semester project around the Kerala Floods scenario.
 Angular 20 + Express 5 + MySQL 8, served from a single origin.
@@ -13,17 +15,28 @@ Angular 20 + Express 5 + MySQL 8, served from a single origin.
 
 **Victims** see the active disaster in their district, the nearest open relief camp with a
 real distance, and their own open-request count. They submit a help request through a
-validated multi-step form, watch its status timeline update, and leave feedback once it is
-resolved.
+validated multi-step form that captures their GPS position (falling back to the district
+when a device cannot give one), send a one-tap SOS, watch the status timeline update, and
+leave feedback once it is resolved.
 
-**Volunteers** register, wait for admin approval, then see open requests sorted by urgency
-with a real distance to each one. Victim contact details stay hidden until a volunteer
-accepts — at which point exactly one volunteer gets the task. They log progress, hours, and
-a completion note through an enforced status lifecycle.
+**Volunteers** register with their skills — medical, first aid, boat operator, swimmer,
+driver and so on — and wait for admin approval. They are alerted to new requests their
+skills suit inside the radius they will travel, and see the open queue ranked by skill
+match, urgency and distance (from their district or their live position). Victim contact
+details and exact location stay hidden until a volunteer accepts — at which point exactly
+one volunteer gets the task, with directions. They log progress, hours, and a completion
+note through an enforced status lifecycle.
 
-**Administrators** approve or reject volunteer registrations, search and deactivate users,
-view and assign every request, manage disaster events, and export a help-request summary
-as CSV.
+**Donors** see what each camp is short of, pledge money or supplies against it, and follow
+every donation from pledge to receipt at a camp to that camp's stock. Nothing is charged on
+the site; an administrator confirms a donation when it arrives.
+
+**Administrators** approve volunteers, manage users and disaster events (including
+resolving them), and assign requests with candidates ranked by matching skills. They run
+the relief camps — occupancy, and stock received, distributed, counted and transferred
+between camps through an append-only ledger — receive donations and record walk-ins, watch
+a live map of every open request and camp, read a full audit log with IP addresses, and
+export six analytical reports as CSV.
 
 ## Screens
 
@@ -52,8 +65,32 @@ The parts of this build that are more than CRUD:
   exact address are not in the open-requests payload at all — hiding them in the UI would
   not be security.
 - **Append-only audit trail.** The application database account is granted `SELECT` and
-  `INSERT` on `request_status_events` and `audit_logs`, but never `UPDATE` or `DELETE`, so
-  rewriting history fails at the engine.
+  `INSERT` on `request_status_events`, `audit_logs` and `stock_movements`, but never
+  `UPDATE` or `DELETE`, so rewriting history fails at the engine. Every audit row carries the
+  caller's IP address, taken from the request context rather than threaded through services.
+- **Stock cannot go negative.** `camp_inventory.quantity` has a `CHECK (quantity >= 0)`, and
+  every change goes through one function that locks the stock line, writes the ledger row
+  with the balance it leaves, and alerts administrators when an item drops below its
+  minimum. Handing out more than a camp holds is refused with what is actually there; a
+  donation cannot be received twice, so a camp is never credited twice for one delivery.
+- **Skill matching is a join.** `category_skills` maps each kind of request to the skills
+  that help with it; one correlated subquery against `volunteer_skills` ranks the queue,
+  filters it, orders the admin's assign dialog, and decides who is alerted to a new request.
+- **Location is honest about how good it is.** The request form shows the pin on a map. A
+  device fix is refined for several seconds rather than taking the first coarse reading,
+  drawn inside its accuracy circle, and graded — a laptop guessing to ±3 km is asked to move
+  the pin, not thanked for "your location", and fills in nothing from it. A pin placed or
+  dragged by hand is stored as `PIN`, a device fix as `GPS` with its accuracy, no point at
+  all as `DISTRICT` (drawn as an area, never a pin). OpenStreetMap's Nominatim, called from
+  the server within its usage policy, names the real district and street and finds
+  landmarks by name; offline or with `GEOCODER=off` everything falls back to the district
+  table.
+- **Distances are measured from somewhere real.** Volunteers save a base on the map; the
+  queue, the travel radius and skill alerts measure from it, or from a live position they
+  share. A victim's saved home is what an SOS falls back to when the phone cannot find
+  them. Every distance on screen says what it is measured from.
+- **A GPS fix is personal data.** The exact point is released on the same terms as the
+  victim's phone number.
 - **Single origin, no CORS.** Express serves the built Angular bundle, so the session is one
   `httpOnly` first-party cookie and cross-origin credential handling never arises.
 - **Disaster status is derived, never stored.** `ACTIVE` / `UPCOMING` / `PAST` is computed
@@ -68,9 +105,10 @@ The parts of this build that are more than CRUD:
 | Database | MySQL 8, raw `mysql2` with parameterised queries |
 | Auth | JWT in an `httpOnly` cookie, bcrypt hashing, role guards |
 | Validation | Zod contracts shared by client and server (`packages/contracts`) |
-| Tests | Vitest + Supertest — 19 integration tests across 8 suites |
+| Maps | Leaflet with OpenStreetMap tiles (the map background needs a network; markers do not) |
+| Tests | Vitest + Supertest — 64 integration tests across 15 suites |
 
-13 tables · 28 API endpoints · three roles.
+18 tables · 55 API endpoints · four roles.
 
 ## Quick start
 
@@ -102,13 +140,23 @@ All seeded accounts use the password `Password@123`.
 | Role | Email |
 |---|---|
 | Admin | `admin@drms.local` |
-| Volunteer (approved) | `arun@drms.local` |
+| Volunteer (approved; first aid, boat operator) | `arun@drms.local` |
+| Volunteer (approved; medical professional) | `sneha@drms.local` |
 | Volunteer (pending approval) | `meera@drms.local` |
 | Victim | `priya@drms.local` |
+| Donor | `lakshmi@drms.local`, `thomas@drms.local` |
 
-The seed data is a Kerala Floods scenario: 10 users, 20 help requests, 12 assignments, four
-disaster events, and relief camps with real coordinates. Volunteer rating and hour totals
-are consistent with the underlying rows — `npm run db:verify` checks that invariant.
+The seed data is a Kerala Floods scenario: 12 users, 20 help requests (most with a GPS fix),
+12 assignments, four disaster events, six relief camps with real coordinates, twelve relief
+items stocked at four camps with ten shortages, eight donations at every stage, and the
+56-line stock ledger behind it all. Volunteer rating and hour totals, and every camp's
+stock, are computed in the seed from the rows beneath them, so the figures on screen agree
+with the data.
+
+**Upgrading a database created before GPS, inventory and donations were added:** run
+`db/migrations/001-gps-location.sql`, then `002-logistics.sql` (and, locally,
+`002-local-grants.sql`), then `003-location-pins.sql`. Or `npm run db:reset` to rebuild with
+the full demo data.
 
 ### Other scripts
 

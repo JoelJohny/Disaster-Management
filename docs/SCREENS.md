@@ -127,9 +127,9 @@ districts from `packages/contracts`.
 - Admin accounts cannot be self-registered — the contract rejects any role but
   `VICTIM` or `VOLUNTEER`.
 
-> ⚠️ **This page is unreachable in the running app.** See
-> [issue 1](#81-registration-is-unreachable-while-signed-out). The screenshot above was
-> captured with the lookup call stubbed, so it shows the page as designed.
+> This page used to be unreachable while signed out — see
+> [issue 8.1](#81-registration-was-unreachable-while-signed-out-fixed), now fixed. The
+> screenshot above is the real page, captured logged-out after the fix.
 
 ![Registration validation](screenshots/02b-register-validation.png)
 
@@ -516,24 +516,30 @@ disaster banner, the notification bell and the account menu, and a footer.
 
 Verified against the source, most consequential first.
 
-### 8.1 Registration is unreachable while signed out
+### 8.1 Registration was unreachable while signed out — FIXED
 
 The `Registration` constructor calls `ReferenceStore.load()` to populate the district
-dropdown, which issues `GET /api/v1/reference`. That endpoint sits behind `requireAuth`
-and is **not** in the public allowlist, so it returns `401`. The error interceptor treats
-any non-`/auth/` 401 as a dead session and redirects to `/auth/login?expired=1`.
+dropdown, which issues `GET /api/v1/reference`. That endpoint sat behind `requireAuth`
+and was **not** in the public allowlist, so it returned `401`. The error interceptor
+treated any non-`/auth/` 401 as a dead session and redirected to `/auth/login?expired=1`.
 
-A new user who clicks *"Create an account"* is bounced straight back to the login page
-with a confusing *"Your session ended"* banner. Reproduced during capture:
-`/auth/register` → `/auth/login?expired=1`.
+A new user who clicked *"Create an account"* was bounced straight back to the login page
+with a misleading *"Your session ended"* banner — self-registration was impossible.
 
-*Fix:* add `GET /reference` to the `PUBLIC` allowlist in
-`backend/src/middleware/auth.ts` (it returns only lookup data), or have the interceptor
-ignore 401s while no user is signed in.
+**Fixed in two places:**
 
-- `backend/src/middleware/auth.ts` — `PUBLIC` allowlist
-- `frontend/src/app/pages/registration/registration.ts` — `this.ref.load()`
-- `frontend/src/app/core/interceptors/error-interceptor.ts` — the redirect
+1. `backend/src/middleware/auth.ts` — `GET /reference` added to the `PUBLIC` allowlist.
+   It returns lookup data only: categories, district names, skills and the public
+   disaster declaration. No personal data and no per-user rows.
+2. `frontend/src/app/core/interceptors/error.interceptor.ts` — the redirect is now
+   conditional on `auth.isAuthenticated()`. A 401 raised while nobody is signed in says
+   nothing about a session, so it no longer fabricates an expiry. This also stops any
+   future public page falling into the same trap.
+
+Verified logged-out: `/auth/register` stays put, all 14 districts populate, no console
+errors, no expiry banner. `GET /requests?scope=all`, `/users`, `/notifications`,
+`/dashboard/admin` and `/volunteers` still return `401` to an anonymous caller, and the
+backend suite passes 19/19 from a clean seed.
 
 ### 8.2 Cancelling a request leaves its assignment live
 
@@ -574,7 +580,20 @@ calls `claim()` with a synthesised identity for the *target volunteer*, so the t
 row, the audit entry and the victim's notification all name the volunteer — an admin
 dispatch is indistinguishable from a self-claim.
 
-### 8.7 Smaller items
+### 8.7 The feedback test is not idempotent
+
+`api.test.ts` → *"permits one rating per request and rejects a second"* searches for a
+completed request the victim has not yet rated, then rates it. Against a shared
+development database that fixture is consumed on the first run, so the **second** run
+fails with *"no unrated completed request available"* — a green suite turning red with no
+code change, which is the kind of failure that erodes trust in the suite.
+
+The seed leaves exactly one unrated completed request for Priya (`REQ-2026-000025`). The
+test should create its own request and drive it to `COMPLETED`, or the suite should run
+against a database reset in a `beforeAll`. Workaround today: `npm run db:reset` before
+`npm test`.
+
+### 8.8 Smaller items
 
 - **Admin powers are API-only.** The server grants an admin bypass to cancel, start,
   complete and release any assignment, but no screen exposes them. The only dispatch

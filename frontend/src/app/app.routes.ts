@@ -44,6 +44,17 @@ export const routes: Routes = [
         ],
       },
 
+      // Donor
+      {
+        path: 'donor', canMatch: [roleGuard('DONOR')],
+        children: [
+          { path: 'dashboard', loadComponent: () => import('./features/donor/donor-dashboard/donor-dashboard').then(m => m.DonorDashboard) },
+          { path: 'donate', loadComponent: () => import('./features/donor/donate/donate').then(m => m.Donate) },
+          { path: 'donations', loadComponent: () => import('./features/donor/my-donations/my-donations').then(m => m.MyDonations) },
+          { path: 'donations/:id', loadComponent: () => import('./features/donations/donation-detail').then(m => m.DonationDetail) },
+        ],
+      },
+
       // Admin
       {
         path: 'dashboard', canMatch: [roleGuard('ADMIN')],
@@ -52,10 +63,16 @@ export const routes: Routes = [
       {
         path: 'admin', canMatch: [roleGuard('ADMIN')],
         children: [
+          { path: 'live-map', loadComponent: () => import('./features/admin/live-map/live-map').then(m => m.LiveMap) },
           { path: 'user-management', loadComponent: () => import('./features/admin/user-management/user-management').then(m => m.UserManagement) },
           { path: 'all-requests', loadComponent: () => import('./features/admin/all-requests/all-requests').then(m => m.AllRequests) },
           { path: 'disaster-management', loadComponent: () => import('./features/admin/disaster-management/disaster-management').then(m => m.DisasterManagement) },
           { path: 'system-reports', loadComponent: () => import('./features/admin/system-reports/system-reports').then(m => m.SystemReports) },
+          { path: 'camps', loadComponent: () => import('./features/admin/camps/camps').then(m => m.Camps) },
+          { path: 'camps/:id', loadComponent: () => import('./features/admin/camp-detail/camp-detail').then(m => m.CampDetail) },
+          { path: 'donations', loadComponent: () => import('./features/admin/donations/donations').then(m => m.AdminDonations) },
+          { path: 'donations/:id', loadComponent: () => import('./features/donations/donation-detail').then(m => m.DonationDetail) },
+          { path: 'audit-log', loadComponent: () => import('./features/admin/audit-log/audit-log').then(m => m.AuditLog) },
         ],
       },
 

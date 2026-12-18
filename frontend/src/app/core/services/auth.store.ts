@@ -14,6 +14,8 @@ export interface CurrentUser {
   district: string;
   isActive: boolean;
   approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  /** Saved home (victim) or base (volunteer), placed on a map. */
+  homeLocation?: { latitude: number; longitude: number; label: string | null } | null;
   createdAt: string;
 }
 
@@ -40,6 +42,7 @@ export class AuthStore {
   readonly isAdmin = computed(() => this.role() === 'ADMIN');
   readonly isVolunteer = computed(() => this.role() === 'VOLUNTEER');
   readonly isVictim = computed(() => this.role() === 'VICTIM');
+  readonly isDonor = computed(() => this.role() === 'DONOR');
   readonly isApprovedVolunteer = computed(
     () => this.isVolunteer() && this._user()?.approvalStatus === 'APPROVED',
   );
@@ -54,6 +57,7 @@ export class AuthStore {
       case 'ADMIN':     return '/dashboard';
       case 'VOLUNTEER': return '/volunteer/dashboard';
       case 'VICTIM':    return '/victim/dashboard';
+      case 'DONOR':     return '/donor/dashboard';
       default:          return '/auth/login';
     }
   });

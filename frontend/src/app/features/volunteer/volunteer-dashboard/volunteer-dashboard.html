@@ -37,7 +37,13 @@
     <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">Available nearby</p>
       <p class="mt-1 text-3xl font-bold tabular-nums text-gray-900">{{ d.availableNearby }}</p>
-      <p class="mt-0.5 text-sm text-gray-500">within {{ d.serviceRadiusKm }} km</p>
+      <p class="mt-0.5 text-sm text-gray-500">
+        within {{ d.serviceRadiusKm }} km of
+        {{ d.originKind === 'HOME' ? 'your base' : 'the ' + auth.user()?.district + ' centre' }} ·
+        <span [class.font-semibold]="d.matchingNearby > 0" [class.text-green-700]="d.matchingNearby > 0">
+          {{ d.matchingNearby }} match your skills
+        </span>
+      </p>
     </section>
     <section class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
       <p class="text-[11px] font-bold uppercase tracking-wider text-gray-400">My active tasks</p>
@@ -91,11 +97,20 @@
       <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
         <dt class="text-gray-500">District</dt>
         <dd class="font-medium text-gray-900">{{ auth.user()?.district }}</dd>
+        <dt class="text-gray-500">Base</dt>
+        <dd class="font-medium text-gray-900">
+          @if (auth.user()?.homeLocation; as h) { {{ h.label || 'Saved on the map' }} }
+          @else { <span class="text-amber-800">Not set — distances use the district centre</span> }
+          <a routerLink="/profile" class="ml-1 text-xs font-semibold text-blue-800 hover:underline">
+            {{ auth.user()?.homeLocation ? 'Change' : 'Set' }}
+          </a>
+        </dd>
         <dt class="text-gray-500">Service radius</dt>
         <dd class="font-medium text-gray-900">{{ d.serviceRadiusKm }} km</dd>
         <dt class="text-gray-500">Skills</dt>
         <dd class="font-medium text-gray-900">
           {{ d.skills.length ? d.skills.join(', ') : 'None recorded' }}
+          <a routerLink="/profile" class="ml-1 text-xs font-semibold text-blue-800 hover:underline">Edit</a>
         </dd>
       </dl>
 

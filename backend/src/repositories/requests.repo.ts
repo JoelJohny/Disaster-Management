@@ -1,5 +1,6 @@
 import type { PoolConnection } from 'mysql2/promise';
 import { q, q1, exec, pool } from '../db/pool.js';
+import { currentIp } from '../lib/context.js';
 import type { RequestStatus, Urgency } from '@drms/contracts';
 
 /**
@@ -9,7 +10,7 @@ import type { RequestStatus, Urgency } from '@drms/contracts';
 export const DISASTER_STATE_SQL = `
   CASE
     WHEN d.start_date > UTC_TIMESTAMP(3) THEN 'UPCOMING'
-    WHEN d.end_date IS NOT NULL AND d.end_date < UTC_TIMESTAMP(3) THEN 'PAST'
+    WHEN d.end_date IS NOT NULL AND d.end_date <= UTC_TIMESTAMP(3) THEN 'PAST'
     ELSE 'ACTIVE'
   END`;
 
@@ -30,7 +31,8 @@ const REQUEST_FROM = `
 
 const REQUEST_COLS = `
          r.id, r.reference, r.urgency, r.status, r.description, r.location_text,
-         r.district, r.latitude, r.longitude, r.people_count, r.contact_phone,
+         r.district, r.latitude, r.longitude, r.location_source, r.gps_accuracy_m,
+         r.people_count, r.contact_phone,
          r.source, r.submitted_at, r.completed_at, r.cancelled_at,
          c.code AS category_code, c.name AS category_name,
          d.title AS disaster_title,
@@ -41,16 +43,30 @@ const REQUEST_COLS = `
          vp.rating_avg AS volunteer_rating,
          (fb.id IS NOT NULL) AS has_feedback`;
 
-/** Build a SELECT over REQUEST_FROM, optionally with a computed distance column. */
-const requestSelect = (distanceExpr = 'NULL') =>
-  `SELECT ${REQUEST_COLS}, ${distanceExpr} AS distance_km ${REQUEST_FROM}`;
+/**
+ * The names of the viewing volunteer's skills that help with a request's
+ * category, '|'-separated, or NULL when none do. One correlated subquery over
+ * category_skills ⋈ volunteer_skills: this IS the skill matching.
+ */
+const MATCH_SQL = `(
+    SELECT GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR '|')
+      FROM category_skills cs
+      JOIN volunteer_skills vs ON vs.skill_id = cs.skill_id AND vs.user_id = ?
+      JOIN skills s            ON s.id = cs.skill_id
+     WHERE cs.category_id = r.category_id)`;
+
+/** Build a SELECT over REQUEST_FROM, optionally with distance and skill-match columns. */
+const requestSelect = (distanceExpr = 'NULL', matchExpr = 'NULL') =>
+  `SELECT ${REQUEST_COLS}, ${distanceExpr} AS distance_km, ${matchExpr} AS matched_skills ${REQUEST_FROM}`;
 
 const REQUEST_SELECT = requestSelect();
 
 export interface RequestRow {
   id: number; reference: string; urgency: Urgency; status: RequestStatus;
   description: string; location_text: string; district: string;
-  latitude: number; longitude: number; people_count: number; contact_phone: string;
+  latitude: number; longitude: number;
+  location_source: 'GPS' | 'DISTRICT'; gps_accuracy_m: number | null;
+  people_count: number; contact_phone: string;
   source: string; submitted_at: Date; completed_at: Date | null; cancelled_at: Date | null;
   category_code: string; category_name: string; disaster_title: string | null;
   victim_id: number; victim_name: string; victim_phone: string;
@@ -60,6 +76,7 @@ export interface RequestRow {
   volunteer_rating: number | null;
   has_feedback: number;
   distance_km?: number;
+  matched_skills?: string | null;
 }
 
 export const findById = (id: number) =>
@@ -75,9 +92,13 @@ export interface ListFilters {
   categoryCode?: string;
   urgency?: Urgency;
   search?: string;
-  sort: 'urgency' | 'distance' | 'newest';
+  sort: 'urgency' | 'distance' | 'newest' | 'match';
   originLat?: number;
   originLng?: number;
+  /** A volunteer viewer, whose skills are matched against each request. */
+  matchFor?: number;
+  withinKm?: number;
+  matchOnly?: boolean;
   limit: number;
   offset: number;
 }
@@ -122,6 +143,18 @@ function filterClause(f: ListFilters): { sql: string; params: any[] } {
     const like = `%${f.search}%`;
     params.push(like, like, like);
   }
+  // Within the volunteer's radius of the origin (their position or district).
+  if (f.withinKm != null && f.originLat != null && f.originLng != null) {
+    parts.push('ST_Distance_Sphere(POINT(?, ?), POINT(r.longitude, r.latitude)) <= ?');
+    params.push(f.originLng, f.originLat, f.withinKm * 1000);
+  }
+  // Only requests at least one of the volunteer's skills helps with.
+  if (f.matchOnly && f.matchFor != null) {
+    parts.push(`EXISTS (SELECT 1 FROM category_skills cs2
+                          JOIN volunteer_skills vs2 ON vs2.skill_id = cs2.skill_id
+                         WHERE cs2.category_id = r.category_id AND vs2.user_id = ?)`);
+    params.push(f.matchFor);
+  }
   return { sql: parts.length ? ' AND ' + parts.join(' AND ') : '', params };
 }
 
@@ -139,17 +172,25 @@ export async function list(f: ListFilters) {
     : 'NULL';
   const distParams = hasOrigin ? [f.originLng, f.originLat] : [];
 
+  const matchExpr = f.matchFor != null ? MATCH_SQL : 'NULL';
+  const matchParams = f.matchFor != null ? [f.matchFor] : [];
+
   // `urgency + 0` sorts by the ENUM's declaration ordinal. Wrapping the column
   // in CASE would strip the ordinal and sort lexically, which puts CRITICAL
-  // last — the exact opposite of what the volunteer queue needs.
+  // last — the exact opposite of what the volunteer queue needs. Within one
+  // urgency, a request the volunteer's skills suit comes first.
+  const matched = '(matched_skills IS NOT NULL) DESC';
   const order =
-    f.sort === 'urgency'  ? 'r.urgency + 0 DESC, r.submitted_at ASC'
+    f.sort === 'urgency'  ? `r.urgency + 0 DESC, ${matched}, r.submitted_at ASC`
+    : f.sort === 'match'  ? `${matched}, r.urgency + 0 DESC, distance_km ASC, r.submitted_at ASC`
     : f.sort === 'distance' && hasOrigin ? 'distance_km ASC, r.urgency + 0 DESC'
     : 'r.submitted_at DESC';
 
+  // Parameters in the order their placeholders appear: SELECT columns first
+  // (distance, then match), then WHERE, then LIMIT/OFFSET.
   const items = await q<RequestRow>(
-    `${requestSelect(distanceExpr)} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
-    [...distParams, ...whereParams, f.limit, f.offset],
+    `${requestSelect(distanceExpr, matchExpr)} ${where} ORDER BY ${order} LIMIT ? OFFSET ?`,
+    [...distParams, ...matchParams, ...whereParams, f.limit, f.offset],
   );
 
   const totalRow = await q1<{ n: number }>(
@@ -212,13 +253,20 @@ export async function nextReference(c?: PoolConnection): Promise<string> {
   return `REQ-${year}-${String(n).padStart(6, '0')}`;
 }
 
+/** Which of a volunteer's skills help with one request, by name. */
+export async function matchedSkills(requestId: number, userId: number): Promise<string[]> {
+  const row = await q1<{ m: string | null }>(
+    `SELECT ${MATCH_SQL} AS m FROM requests r WHERE r.id = ?`, [userId, requestId]);
+  return row?.m ? row.m.split('|') : [];
+}
+
 /** The active disaster event whose radius covers a point, if any. */
 export const findCoveringDisaster = (lat: number, lng: number) =>
   q1<{ id: number }>(
     `SELECT d.id
        FROM disasters d
       WHERE d.start_date <= UTC_TIMESTAMP(3)
-        AND (d.end_date IS NULL OR d.end_date >= UTC_TIMESTAMP(3))
+        AND (d.end_date IS NULL OR d.end_date > UTC_TIMESTAMP(3))
         AND ST_Distance_Sphere(POINT(d.longitude, d.latitude), POINT(?, ?)) <= d.radius_km * 1000
       ORDER BY ST_Distance_Sphere(POINT(d.longitude, d.latitude), POINT(?, ?)) ASC
       LIMIT 1`,
@@ -269,6 +317,10 @@ export async function addNotification(
   else await exec(sql, params);
 }
 
+/**
+ * Record a security-significant action. The caller's IP comes from the
+ * request context, so no service has to thread `req` through to get it.
+ */
 export async function addAudit(
   c: PoolConnection | null,
   actorId: number | null,
@@ -278,9 +330,10 @@ export async function addAudit(
   piiRevealed = false,
   detail?: string,
 ) {
-  const sql = `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, pii_revealed, detail)
-               VALUES (?, ?, ?, ?, ?, ?)`;
-  const params = [actorId, action, entityType, entityId, piiRevealed, detail ?? null];
+  const sql = `INSERT INTO audit_logs (actor_id, action, entity_type, entity_id, pii_revealed, detail, ip_address)
+               VALUES (?, ?, ?, ?, ?, ?, ?)`;
+  const params = [actorId, action, entityType, entityId, piiRevealed,
+    detail ? detail.slice(0, 500) : null, currentIp()];
   if (c) await c.execute(sql, params);
   else await exec(sql, params);
 }

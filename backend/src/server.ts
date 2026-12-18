@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { env } from './config/env.js';
 import { api } from './routes/index.js';
 import { requireAuth } from './middleware/auth.js';
+import { withRequestContext } from './lib/context.js';
 import { errorHandler, notFoundHandler } from './middleware/error.js';
 import { ping } from './db/pool.js';
 
@@ -41,7 +42,7 @@ export function createApp() {
   // requireAuth is mounted on the WHOLE api router. Everything is protected
   // unless it appears in the public allowlist in middleware/auth.ts, so a route
   // added later without any thought about security fails CLOSED.
-  app.use('/api/v1', requireAuth, api);
+  app.use('/api/v1', withRequestContext, requireAuth, api);
 
   app.use('/api', notFoundHandler);
 

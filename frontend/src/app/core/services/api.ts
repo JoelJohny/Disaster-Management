@@ -53,9 +53,21 @@ export class Api {
       .pipe(catchError(e => throwError(() => toApiError(e))));
   }
 
+  put<T>(path: string, body: unknown = {}): Observable<T> {
+    return this.http
+      .put<T>(`${API}${path}`, body, { withCredentials: true })
+      .pipe(catchError(e => throwError(() => toApiError(e))));
+  }
+
   patch<T>(path: string, body: unknown = {}): Observable<T> {
     return this.http
       .patch<T>(`${API}${path}`, body, { withCredentials: true })
+      .pipe(catchError(e => throwError(() => toApiError(e))));
+  }
+
+  delete<T>(path: string): Observable<T> {
+    return this.http
+      .delete<T>(`${API}${path}`, { withCredentials: true })
       .pipe(catchError(e => throwError(() => toApiError(e))));
   }
 
