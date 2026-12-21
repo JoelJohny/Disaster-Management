@@ -187,6 +187,7 @@ docs/               design documents (see below)
 
 | Document | What it covers |
 |---|---|
+| [docs/HOW-TO-RUN-FOR-KIDS.md](docs/HOW-TO-RUN-FOR-KIDS.md) | How to run it, in the simplest possible words |
 | [docs/SCREENS.md](docs/SCREENS.md) | Every screen in the running app, with screenshots |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Deploying to Railway: Docker image, database setup, verification |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Cold start, daily start, reset, and what to do when something breaks |
