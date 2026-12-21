@@ -38,6 +38,20 @@ export const env = {
 
   /** Serve the built Angular app from the API process (single origin). */
   serveStatic: process.env.SERVE_STATIC !== 'false',
+
+  /**
+   * Text messages, for phones with a signal but no data. All optional: with no
+   * gateway URL texts are logged instead of sent, and with no inbound key the
+   * endpoint that receives texts refuses everything.
+   */
+  sms: {
+    gatewayUrl: process.env.SMS_GATEWAY_URL ?? '',
+    gatewayUser: process.env.SMS_GATEWAY_USER ?? '',
+    gatewayPassword: process.env.SMS_GATEWAY_PASSWORD ?? '',
+    inboundKey: process.env.SMS_INBOUND_KEY ?? '',
+    /** The gateway phone's own number: where the app sends an SOS text. */
+    number: process.env.SMS_NUMBER ?? '',
+  },
 } as const;
 
 export const COOKIE_NAME = 'drms_session';

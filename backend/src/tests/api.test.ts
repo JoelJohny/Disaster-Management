@@ -3,6 +3,8 @@ import request from 'supertest';
 import { createApp } from '../server.js';
 import { pool, exec, q, q1 } from '../db/pool.js';
 import { toCsv } from '../services/reports.service.js';
+import { parse } from '../services/sms.service.js';
+import { outbox, e164 } from '../lib/sms.js';
 
 /**
  * Integration tests against a real MySQL container.
@@ -1010,5 +1012,89 @@ describe('list envelope', () => {
     const sum = Object.values(res.body.counts as Record<string, number>)
       .reduce((a, b) => a + Number(b), 0);
     expect(sum).toBe(res.body.total);
+  });
+});
+
+// --------------------------------------------------------- SOS by text --
+describe('SOS by text message', () => {
+  const text = (from: string, message: string, key = 'test-inbound-key') =>
+    request(app).post(`/api/v1/sms/inbound?key=${key}`)
+      .send({ event: 'sms:received', payload: { sender: from, message } });
+  const textsTo = (phone: string) => outbox.filter(m => m.to === e164(phone)).map(m => m.text);
+  const ARUN = '+91 98470 55221', SNEHA = '+91 98470 55334';
+
+  // A fresh victim with a number nobody else has, so no earlier SOS can be taken for theirs.
+  const phone = `98${String(Date.now()).slice(-8)}`;
+  let userId = 0, requestId = 0;
+  beforeAll(async () => {
+    const { res } = await registerAs('VICTIM', { phone });
+    expect(res.status).toBe(201);
+    userId = res.body.user.id;
+  });
+
+  it('reads the position, its accuracy and the person’s own words', () => {
+    expect(parse('SOS 10.10040,76.35700 14m four of us on the roof')).toEqual(
+      { kind: 'SOS', lat: 10.1004, lng: 76.357, accuracyM: 14, note: 'four of us on the roof' });
+    // Typed by hand: no position, and "5 m" is part of what they said, not an accuracy.
+    expect(parse('sos 5 m deep water')).toEqual(
+      { kind: 'SOS', lat: null, lng: null, accuracyM: null, note: '5 m deep water' });
+    expect(parse('yes 57')).toEqual({ kind: 'YES', requestId: 57 });
+    expect(parse('thank you')).toEqual({ kind: 'OTHER' });
+  });
+
+  it('refuses anyone without the gateway’s key', async () => {
+    expect((await text(`+91${phone}`, 'SOS', 'guess')).status).toBe(401);
+    expect((await request(app).post('/api/v1/sms/inbound').send({})).status).toBe(401);
+  });
+
+  it('files an SOS from a registered victim’s phone, texts nearby volunteers, and answers the victim', async () => {
+    outbox.length = 0;
+    const res = await text(`+91${phone}`, 'SOS 10.10040,76.35700 14m four of us on the roof');
+    expect(res.status).toBe(200);
+
+    const row = await q1<any>(`SELECT * FROM requests WHERE user_id = ? ORDER BY id DESC LIMIT 1`, [userId]);
+    requestId = row.id;
+    expect(row).toMatchObject({
+      source: 'SMS', urgency: 'CRITICAL', location_source: 'GPS', gps_accuracy_m: 14,
+      description: 'four of us on the roof',
+    });
+    expect(Number(row.latitude)).toBeCloseTo(10.1004, 4);
+    expect(textsTo(phone)[0]).toMatch(new RegExp(`SOS received, ${row.reference}`));
+    // Arun's base is in Aluva and he operates a boat: the alert reaches his phone.
+    expect(textsTo(ARUN)).toContainEqual(expect.stringContaining(`Reply YES ${requestId}`));
+  });
+
+  it('keeps one SOS when the same emergency arrives twice', async () => {
+    outbox.length = 0;
+    await text(`+91${phone}`, 'SOS');
+    const n = await q1<any>(`SELECT COUNT(*) n FROM requests WHERE user_id = ?`, [userId]);
+    expect(Number(n.n)).toBe(1);
+    expect(textsTo(phone)[0]).toMatch(/already have your SOS/);
+  });
+
+  it('gives the request to the first volunteer who replies YES, and tells the victim', async () => {
+    outbox.length = 0;
+    await text(ARUN, `YES ${requestId}`);
+    const a = await q1<any>(
+      `SELECT volunteer_id FROM assignments WHERE request_id = ? AND status = 'ASSIGNED'`, [requestId]);
+    expect(a.volunteer_id).toBe(2);
+    expect(textsTo(ARUN)[0]).toMatch(/is yours: .*Call .*maps\.google\.com\/\?q=10\.10040,76\.35700/);
+    expect(textsTo(phone)[0]).toMatch(/Arun Kumar has accepted your SOS/);
+
+    await text(SNEHA, `YES ${requestId}`);
+    expect(textsTo(SNEHA)[0]).toMatch(/Already accepted by Arun/);
+  });
+
+  it('files nothing for a stranger, and lets no unknown phone accept', async () => {
+    outbox.length = 0;
+    await text('+91 90000 00001', 'SOS 10.10040,76.35700 14m');
+    expect(textsTo('+91 90000 00001')[0]).toMatch(/not registered.*112/);
+    await text('+91 90000 00002', 'YES 1');
+    expect(textsTo('+91 90000 00002')[0]).toMatch(/only approved volunteers/);
+  });
+
+  it('gives the app the number to text', async () => {
+    const res = await request(app).get('/api/v1/reference');
+    expect(res.body.sosSmsNumber).toBe('+91 90000 11112');
   });
 });

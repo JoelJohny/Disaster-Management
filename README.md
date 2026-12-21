@@ -90,6 +90,15 @@ The parts of this build that are more than CRUD:
   queue, the travel radius and skill alerts measure from it, or from a live position they
   share. A victim's saved home is what an SOS falls back to when the phone cannot find
   them. Every distance on screen says what it is measured from.
+- **An SOS gets out without mobile data.** The app opens from the phone's own copy and
+  remembers who is signed in. An SOS that cannot reach the server is kept on the phone and
+  sent the moment the connection returns; meanwhile the offline card writes it as a text with
+  the GPS position, which a gateway phone forwards to `POST /api/v1/sms/inbound`. Critical
+  requests are texted to the matched volunteers, who accept by replying `YES <number>`
+  through the same atomic claim, and one emergency arriving both ways is filed once. A
+  "Call 112" button covers a phone that can only make calls. See
+  [docs/offline-sos](docs/offline-sos/offline-sos.html) and the `SMS_*` settings in
+  `.env.example`.
 - **A GPS fix is personal data.** The exact point is released on the same terms as the
   victim's phone number.
 - **Single origin, no CORS.** Express serves the built Angular bundle, so the session is one
@@ -107,9 +116,9 @@ The parts of this build that are more than CRUD:
 | Auth | JWT in an `httpOnly` cookie, bcrypt hashing, role guards |
 | Validation | Zod contracts shared by client and server (`packages/contracts`) |
 | Maps | Leaflet with OpenStreetMap tiles (the map background needs a network; markers do not) |
-| Tests | Vitest + Supertest — 80 integration tests across 17 suites |
+| Tests | Vitest + Supertest — 87 integration tests across 18 suites |
 
-18 tables · 55 API endpoints · four roles.
+18 tables · 56 API endpoints · four roles.
 
 ## Quick start
 

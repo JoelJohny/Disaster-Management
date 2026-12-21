@@ -1,11 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, HostListener, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from '../../../core/services/api';
 import { AuthStore } from '../../../core/services/auth.store';
 import { RequestsStore, type RequestItem } from '../../../core/services/requests.store';
 import { ToastService } from '../../../core/services/toast';
-import { LocationService, accuracyText } from '../../../core/services/geolocation';
+import { ReferenceStore } from '../../../core/services/reference.store';
+import { LocationService, accuracyText, type Fix } from '../../../core/services/geolocation';
 import { StatePanel } from '../../../shared/state-panel';
 import { ConfirmDialog } from '../../../shared/confirm-dialog';
 import { STATUS_CLASS, label, when } from '../../../shared/ui';
@@ -50,8 +51,57 @@ export class VictimDashboard {
   readonly STATUS_CLASS = STATUS_CLASS;
   readonly label = label;
   readonly when = when;
+  readonly accuracyText = accuracyText;
 
-  constructor() { this.load(); }
+  private ref = inject(ReferenceStore);
+  /** An SOS that could not reach the server, waiting on this phone. */
+  readonly saved = this.store.pendingSos;
+  /** The server is out of reach: the browser says so, or a request just failed to get there. */
+  readonly offline = signal(!navigator.onLine);
+  /** The phone's position for the SOS text, improving while the offline card is up. */
+  readonly fix = signal<Fix | null>(null);
+  readonly locating = signal(false);
+  /** As the SOS button: a fix wider than 2 km is worse than the saved home. */
+  readonly goodFix = computed(() => {
+    const f = this.fix();
+    return f && f.accuracyM <= 2000 ? f : null;
+  });
+
+  /**
+   * The SOS as a text, ready in the phone's own messaging app. A link rather
+   * than a script, because a browser opens another app only from a tap.
+   * Five decimals is about a metre, and plain ASCII keeps it to one text.
+   */
+  readonly smsHref = computed(() => {
+    const to = this.ref.sosSmsNumber();
+    if (!to) return null;
+    const f = this.goodFix();
+    const body = f ? `SOS ${f.latitude.toFixed(5)},${f.longitude.toFixed(5)} ${f.accuracyM}m ` : 'SOS ';
+    // iPhones take the body after & rather than the standard ?.
+    const sep = /iPhone|iPad/.test(navigator.userAgent) ? '&' : '?';
+    return `sms:${to.replace(/[^\d+]/g, '')}${sep}body=${encodeURIComponent(body)}`;
+  });
+
+  constructor() {
+    this.load();
+    effect(() => { if (this.offline()) untracked(() => this.locate()); });
+  }
+
+  @HostListener('window:offline') wentOffline(): void { this.offline.set(true); }
+  @HostListener('window:online') cameBack(): void { this.offline.set(false); this.load(); }
+
+  /** Satellites need no data, but a phone's first fix after a while can take a minute. */
+  private async locate(): Promise<void> {
+    if (this.locating()) return;
+    this.locating.set(true);
+    try {
+      await this.geo.best({ maxMs: 60_000, goodEnoughM: 30, onProgress: f => this.fix.set(f) });
+    } catch {
+      /* no fix: the text goes without one, and the server uses the saved home or district */
+    } finally {
+      this.locating.set(false);
+    }
+  }
 
   async load(): Promise<void> {
     this.loading.set(true);
@@ -63,7 +113,9 @@ export class VictimDashboard {
       ]);
       this.data.set(dash);
       this.recent.set(list.items ?? []);
+      this.offline.set(false);
     } catch (e) {
+      if ((e as ApiError).status === 0) this.offline.set(true);
       this.error.set((e as ApiError).message ?? 'Could not load your dashboard.');
     } finally {
       this.loading.set(false);
@@ -143,23 +195,37 @@ export class VictimDashboard {
       locationText: 'SOS raised from dashboard — registered district',
     };
 
+    let body: Record<string, unknown> = withPoint ?? withoutPoint;
     try {
-      let r: { id: number; reference: string };
+      let r: { id: number; reference: string; duplicate?: boolean };
       try {
-        r = await this.store.create(withPoint ?? withoutPoint);
+        r = await this.store.create(body);
       } catch (e) {
         // A refused position must not cost the SOS: retry once on the district.
         if (!withPoint || !(e as ApiError).fieldErrors) throw e;
         point = null;
-        r = await this.store.create(withoutPoint);
+        r = await this.store.create(body = withoutPoint);
       }
       this.sosOpen.set(false);
-      this.toast.error('SOS sent', `${r.reference} was filed as a critical rescue request ` +
-        (point ? `${point.how}.` : `at the centre of ${user.district}. Keep your phone on: ` +
-          `the volunteer who accepts it will call you to find out exactly where you are.`));
+      if (r.duplicate) {
+        this.toast.error('SOS already sent', `${r.reference} is already with us, and volunteers near you have been alerted.`);
+      } else {
+        this.toast.error('SOS sent', `${r.reference} was filed as a critical rescue request ` +
+          (point ? `${point.how}.` : `at the centre of ${user.district}. Keep your phone on: ` +
+            `the volunteer who accepts it will call you to find out exactly where you are.`));
+      }
       this.router.navigate(['/requests', r.id]);
     } catch (e) {
-      this.toast.error('Could not send SOS', (e as ApiError).message);
+      if ((e as ApiError).status === 0) {
+        // Kept on the phone and sent when the connection returns; the offline card offers a text meanwhile.
+        this.store.saveSos(body);
+        this.sosOpen.set(false);
+        this.offline.set(true);
+        this.toast.error('No connection: SOS saved',
+          'It will be sent as soon as the connection returns. Send it by text now as well.');
+      } else {
+        this.toast.error('Could not send SOS', (e as ApiError).message);
+      }
     } finally {
       this.sosBusy.set(false);
       this.sosStatus.set('');

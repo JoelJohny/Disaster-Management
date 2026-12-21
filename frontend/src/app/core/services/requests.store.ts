@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from './api';
+import { PENDING_SOS_KEY } from './auth.store';
 
 export interface RequestItem {
   id: number; reference: string; categoryCode: string; categoryName: string;
@@ -77,7 +78,47 @@ export class RequestsStore {
   }
 
   create(payload: Record<string, unknown>) {
-    return firstValueFrom(this.api.post<{ id: number; reference: string }>('/requests', payload));
+    return firstValueFrom(this.api.post<{ id: number; reference: string; duplicate?: boolean }>('/requests', payload));
+  }
+
+  /** An SOS that could not reach the server, kept on the phone until it can. */
+  readonly pendingSos = signal<{ body: Record<string, unknown>; at: string } | null>(
+    JSON.parse(localStorage.getItem(PENDING_SOS_KEY) ?? 'null'));
+  private sending = false;
+
+  saveSos(body: Record<string, unknown>): void {
+    const p = { body, at: new Date().toISOString() };
+    localStorage.setItem(PENDING_SOS_KEY, JSON.stringify(p));
+    this.pendingSos.set(p);
+  }
+
+  private dropSos(): void {
+    localStorage.removeItem(PENDING_SOS_KEY);
+    this.pendingSos.set(null);
+  }
+
+  /**
+   * Send the saved SOS, if there is one. Null when there is nothing to send or
+   * the server is still out of reach; the SOS then stays saved for the next try.
+   */
+  async sendSavedSos(): Promise<{ id: number; reference: string; duplicate?: boolean } | null> {
+    const p = this.pendingSos();
+    if (!p || this.sending) return null;
+    // An hour on, the danger and the position may both have changed: better to ask again.
+    if (Date.now() - Date.parse(p.at) > 60 * 60_000) { this.dropSos(); return null; }
+    this.sending = true;
+    try {
+      const r = await this.create(p.body);
+      this.dropSos();
+      return r;
+    } catch (e) {
+      const status = (e as ApiError).status;
+      if (status === 0 || status === 401) return null;   // offline, or signed out: keep it for later
+      this.dropSos();   // refused on its merits: retrying would fail the same way forever
+      throw e;
+    } finally {
+      this.sending = false;
+    }
   }
 
   claim(id: number) {

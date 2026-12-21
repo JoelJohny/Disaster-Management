@@ -4,6 +4,7 @@ import * as repo from '../repositories/requests.repo.js';
 import { coordsFor, haversineKm, nearestDistrict, originFor } from '../lib/geo.js';
 import { badRequest, conflict, forbidden, notFound, validation } from '../lib/errors.js';
 import type { AuthUser } from '../middleware/auth.js';
+import { sendSms, type Sms } from '../lib/sms.js';
 import type { CreateRequestBody, RequestDto, RequestStatus } from '@drms/contracts';
 
 /**
@@ -108,7 +109,10 @@ export function toDto(row: repo.RequestRow, viewer: AuthUser): RequestDto {
   };
 }
 
-export async function create(user: AuthUser, input: CreateRequestBody) {
+export async function create(
+  user: AuthUser,
+  input: Omit<CreateRequestBody, 'source'> & { source: CreateRequestBody['source'] | 'SMS' },
+) {
   // A device fix or a map pin when there is one, the district centre when
   // there is not — and the row records which, so nobody mistakes an
   // approximation for a doorstep.
@@ -139,7 +143,21 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
   // in the same instant would otherwise read the same maximum, and the unique index
   // would turn one of them, perhaps an SOS, into a 500. Retrying instead needs one
   // attempt per simultaneous submission, which a flood exhausts.
-  return tx(async c => {
+  const out = await tx(async c => {
+    // One emergency can arrive twice: saved on the phone and also sent by text, or
+    // a gateway retrying its webhook. Two requests would send two boats to one house.
+    if (input.source !== 'WEB') {
+      const [dup]: any = await c.execute(
+        `SELECT id, reference FROM requests
+          WHERE user_id = ? AND source IN ('SOS','SMS')
+            AND status IN ('SUBMITTED','ASSIGNED','IN_PROGRESS')
+            AND submitted_at > UTC_TIMESTAMP(3) - INTERVAL 30 MINUTE
+          ORDER BY id DESC LIMIT 1`,
+        [user.id],
+      );
+      if (dup[0]) return { id: dup[0].id as number, reference: dup[0].reference as string, duplicate: true, texts: [] };
+    }
+
     const reference = await repo.nextReference(c);
 
     const [res]: any = await c.execute(
@@ -158,12 +176,16 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
 
     await repo.addStatusEvent(c, id, null, 'SUBMITTED', user.id, user.role);
     await repo.addAudit(c, user.id, 'request.create', 'request', id, false, reference);
-    await alertMatchingVolunteers(c, {
+    const texts = await alertMatchingVolunteers(c, {
       id, reference, categoryId: category.id, urgency: input.urgency, lat, lng,
     });
 
-    return { id, reference };
+    return { id, reference, duplicate: false, texts };
   }, 'request_reference');
+
+  // After the commit: a text must never go out for a request that rolled back.
+  for (const t of out.texts) void sendSms(t.to, t.text);
+  return { id: out.id, reference: out.reference, duplicate: out.duplicate };
 }
 
 /**
@@ -175,13 +197,19 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
  * Written in the request's own transaction: a committed request always has its
  * alerts, and a rolled-back one never sends any. The alert names the category,
  * urgency and distance only; the victim's identity still waits for acceptance.
+ *
+ * A critical request also goes to each of them by text, for a volunteer whose
+ * phone has a signal but no data. Returned rather than sent, so the caller can
+ * send them once the transaction has committed.
  */
+// shortcut: every matched volunteer is texted for every critical request; a SIM allows 100 texts a day, so a large flood needs a bulk SMS provider.
 async function alertMatchingVolunteers(
   c: PoolConnection,
   r: { id: number; reference: string; categoryId: number; urgency: string; lat: number; lng: number },
-) {
+): Promise<Sms[]> {
+  const texts: Sms[] = [];
   const [rows]: any = await c.execute(
-    `SELECT u.id, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km,
+    `SELECT u.id, u.phone, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km,
             rc.name AS category_name,
             GROUP_CONCAT(s.name ORDER BY s.name SEPARATOR ', ') AS skills
        FROM users u
@@ -191,7 +219,7 @@ async function alertMatchingVolunteers(
        JOIN skills s              ON s.id = vs.skill_id
        JOIN request_categories rc ON rc.id = cs.category_id
       WHERE u.role = 'VOLUNTEER' AND u.is_active = TRUE
-      GROUP BY u.id, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km, rc.name`,
+      GROUP BY u.id, u.phone, u.district, u.home_latitude, u.home_longitude, vp.service_radius_km, rc.name`,
     [r.categoryId],
   );
   for (const v of rows) {
@@ -209,7 +237,15 @@ async function alertMatchingVolunteers(
       `Your skills: ${v.skills}.`,
       `/requests/${r.id}`,
     );
+    if (r.urgency === 'CRITICAL') {
+      texts.push({
+        to: v.phone,
+        text: `DisasterAid ${r.reference}: ${v.category_name} (critical), about ${Math.max(1, Math.round(km))} km away. ` +
+              `Reply YES ${r.id} to accept.`,
+      });
+    }
   }
+  return texts;
 }
 
 /**
@@ -232,11 +268,13 @@ async function alertMatchingVolunteers(
  */
 export async function claim(user: AuthUser, requestId: number, dispatcher?: AuthUser) {
   const actor = dispatcher ?? user;
+  const texts: Sms[] = [];
   try {
-    return await tx(async c => {
+    const out = await tx(async c => {
+      texts.length = 0;   // a deadlock retry starts again
       // SELECT ... FOR UPDATE serialises concurrent claimers on this row.
       const [rows]: any = await c.execute(
-        'SELECT id, status, user_id, reference FROM requests WHERE id = ? FOR UPDATE',
+        'SELECT id, status, user_id, reference, source, contact_phone FROM requests WHERE id = ? FOR UPDATE',
         [requestId],
       );
       const req = rows[0];
@@ -279,8 +317,19 @@ export async function claim(user: AuthUser, requestId: number, dispatcher?: Auth
       await repo.addAudit(c, user.id, 'request.claim', 'request', requestId, true,
         'Contact details released on claim');
 
+      // They reached us by text, so the answer goes by text: the app may be out of reach.
+      if (req.source === 'SMS') {
+        texts.push({
+          to: req.contact_phone,
+          text: `DisasterAid ${req.reference}: ${user.fullName} ${dispatcher ? 'has been assigned to' : 'has accepted'} your SOS ` +
+                `and will call you from ${user.phone}.`,
+        });
+      }
+
       return { assignmentId: ins.insertId as number };
     });
+    for (const t of texts) void sendSms(t.to, t.text);
+    return out;
   } catch (e: any) {
     // The database backstop fired: somebody beat us between the check and the insert.
     if (e?.errno === 1062) {

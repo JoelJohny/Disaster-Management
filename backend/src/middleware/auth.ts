@@ -46,6 +46,8 @@ const PUBLIC: Array<{ method: string; path: RegExp }> = [
   // Lookup data only — categories, districts, skills and the public disaster
   // declaration. No personal data, and no per-user rows.
   { method: 'GET',  path: /^\/reference$/ },
+  // The SMS gateway has no session: it proves itself with the key in its webhook URL.
+  { method: 'POST', path: /^\/sms\/inbound$/ },
 ];
 
 const isPublic = (method: string, path: string) =>
@@ -59,31 +61,49 @@ export async function loadUser(req: Request): Promise<AuthUser | undefined> {
   const claims = verifySession(token);
   if (!claims) return undefined;
 
-  const row = await q1<any>(
-    `SELECT u.id, u.role, u.full_name, u.email, u.phone, u.district,
-            u.is_active, u.token_version, u.home_latitude, u.home_longitude, vp.approval_status
-       FROM users u
-       LEFT JOIN volunteer_profiles vp ON vp.user_id = u.id
-      WHERE u.id = ?`,
-    [claims.sub],
-  );
+  const row = await q1<any>(`${USER_SQL} WHERE u.id = ?`, [claims.sub]);
   if (!row || !row.is_active) return undefined;
 
   // token_version lets a password change, role change or deactivation
   // invalidate every token already issued, without server-side session storage.
   if (row.token_version !== claims.tv) return undefined;
 
-  return {
-    id: row.id,
-    role: row.role,
-    fullName: row.full_name,
-    email: row.email,
-    phone: row.phone,
-    district: row.district,
-    approvalStatus: row.approval_status ?? null,
-    homeLat: row.home_latitude != null ? Number(row.home_latitude) : null,
-    homeLng: row.home_longitude != null ? Number(row.home_longitude) : null,
-  };
+  return toAuthUser(row);
+}
+
+const USER_SQL =
+  `SELECT u.id, u.role, u.full_name, u.email, u.phone, u.district,
+          u.is_active, u.token_version, u.home_latitude, u.home_longitude, vp.approval_status
+     FROM users u
+     LEFT JOIN volunteer_profiles vp ON vp.user_id = u.id`;
+
+const toAuthUser = (row: any): AuthUser => ({
+  id: row.id,
+  role: row.role,
+  fullName: row.full_name,
+  email: row.email,
+  phone: row.phone,
+  district: row.district,
+  approvalStatus: row.approval_status ?? null,
+  homeLat: row.home_latitude != null ? Number(row.home_latitude) : null,
+  homeLng: row.home_longitude != null ? Number(row.home_longitude) : null,
+});
+
+/**
+ * Who sent a text: the active account whose phone number ends in the same ten
+ * digits. Numbers are not unique (a family may share one), so the most
+ * recently seen account wins.
+ */
+// shortcut: scans users on every text; index a normalised phone column if texts ever arrive by the thousand.
+export async function userByPhone(phone: string, role?: Role): Promise<AuthUser | null> {
+  const row = await q1<any>(
+    `${USER_SQL}
+      WHERE u.is_active AND (? IS NULL OR u.role = ?)
+        AND RIGHT(REGEXP_REPLACE(u.phone, '[^0-9]', ''), 10) = ?
+      ORDER BY u.last_seen_at DESC LIMIT 1`,
+    [role ?? null, role ?? null, phone.replace(/\D/g, '').slice(-10)],
+  );
+  return row ? toAuthUser(row) : null;
 }
 
 /** Mounted on the whole API router. Deny by default. */

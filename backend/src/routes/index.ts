@@ -1,5 +1,7 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
+import type { z } from 'zod';
 import rateLimit from 'express-rate-limit';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   RegisterBody, LoginBody, UpdateProfileBody, CreateRequestBody, ListRequestsQuery,
   CancelRequestBody, UpdateAssignmentBody, CreateFeedbackBody, ListUsersQuery,
@@ -8,17 +10,18 @@ import {
 } from '@drms/contracts';
 import { validateBody, validateQuery, body, query } from '../middleware/validate.js';
 import { requireRole, requireApprovedVolunteer } from '../middleware/auth.js';
-import { COOKIE_NAME } from '../config/env.js';
+import { COOKIE_NAME, env } from '../config/env.js';
 import { cookieOptions } from '../lib/tokens.js';
 import { DISTRICT_COORDS, nearestDistrict, originFor } from '../lib/geo.js';
 import * as geocoder from '../lib/geocoder.js';
-import { forbidden, notFound, badRequest } from '../lib/errors.js';
+import { forbidden, notFound, badRequest, unauthorized } from '../lib/errors.js';
 import { q, q1, ping } from '../db/pool.js';
 import * as auth from '../services/auth.service.js';
 import * as reqs from '../services/requests.service.js';
 import * as admin from '../services/admin.service.js';
 import * as volunteers from '../services/volunteer.service.js';
 import * as donationsService from '../services/donations.service.js';
+import * as sms from '../services/sms.service.js';
 import * as repo from '../repositories/requests.repo.js';
 import { h, me, idParam } from './http.js';
 import { logistics } from './logistics.routes.js';
@@ -108,6 +111,8 @@ api.get('/reference', h(async (_req, res) => {
     districtCentres: DISTRICT_COORDS,
     skills,
     activeDisaster: activeDisaster ? admin.toDisasterDto(activeDisaster) : null,
+    // Where the app sends an SOS by text when it has no data. Public: it is a helpline.
+    sosSmsNumber: env.sms.number || null,
   });
 }));
 
@@ -238,6 +243,23 @@ api.post('/requests/:id/feedback', requireRole('VICTIM'), validateBody(CreateFee
 // ======================================================= assignments ======
 api.patch('/assignments/:id', validateBody(UpdateAssignmentBody), h(async (req, res) => {
   res.json(await reqs.updateAssignment(me(req), Number(req.params.id), body(req)));
+}));
+
+// =============================================================== sms ======
+// The gateway phone forwards every text it receives here. It has no session, so
+// it proves itself with the key in the webhook URL it was set up with. Hashing
+// both sides gives timingSafeEqual the equal lengths it needs.
+const sha256 = (s: string) => createHash('sha256').update(s).digest();
+const fromGateway: RequestHandler = (req, _res, next) =>
+  next(env.sms.inboundKey && timingSafeEqual(sha256(String(req.query.key ?? '')), sha256(env.sms.inboundKey))
+    ? undefined
+    : unauthorized('Unknown SMS gateway.'));
+
+api.post('/sms/inbound', fromGateway, validateBody(sms.InboundBody), h(async (req, res) => {
+  const { event, payload } = body<z.infer<typeof sms.InboundBody>>(req);
+  const from = payload.sender ?? payload.phoneNumber;
+  if (event === 'sms:received' && from && payload.message) await sms.inbound(from, payload.message);
+  res.json({ ok: true });
 }));
 
 // ====================================================== notifications =====
