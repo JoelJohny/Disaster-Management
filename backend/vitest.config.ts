@@ -8,6 +8,9 @@ export default defineConfig({
     sequence: { concurrent: false },
     testTimeout: 30_000,
     hookTimeout: 30_000,
-    env: { DB_HOST: '127.0.0.1', DB_PORT: '3307', SERVE_STATIC: 'false' },
+    env: {
+      DB_HOST: '127.0.0.1', DB_PORT: '3307', SERVE_STATIC: 'false',
+      SMS_INBOUND_KEY: 'test-inbound-key', SMS_NUMBER: '+91 90000 11112',
+    },
   },
 });

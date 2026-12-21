@@ -14,6 +14,8 @@ export interface Disaster {
   requestCount?: number;
 }
 
+const SMS_KEY = 'drms.sosSms';
+
 /**
  * Lookup data, fetched once per session and shared. One endpoint rather than
  * one per lookup, so a screen needs a single round trip before it can render
@@ -29,6 +31,8 @@ export class ReferenceStore {
   readonly districtCentres = signal<Record<string, { lat: number; lng: number }>>({});
   readonly skills = signal<{ id: number; code: string; name: string }[]>([]);
   readonly activeDisaster = signal<Disaster | null>(null);
+  /** Where an SOS goes by text when there is no data. Kept on the phone: it is needed exactly when the server is out of reach. */
+  readonly sosSmsNumber = signal<string | null>(localStorage.getItem(SMS_KEY));
   readonly loaded = signal(false);
 
   private inflight: Promise<void> | null = null;
@@ -44,6 +48,8 @@ export class ReferenceStore {
         this.districtCentres.set(r.districtCentres ?? {});
         this.skills.set(r.skills ?? []);
         this.activeDisaster.set(r.activeDisaster ?? null);
+        this.sosSmsNumber.set(r.sosSmsNumber ?? null);
+        if (r.sosSmsNumber) localStorage.setItem(SMS_KEY, r.sosSmsNumber); else localStorage.removeItem(SMS_KEY);
         this.loaded.set(true);
       })
       .catch(() => { /* dropdowns fall back to empty; the page still renders */ })

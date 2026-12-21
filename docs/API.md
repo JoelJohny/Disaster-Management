@@ -1,6 +1,6 @@
 # API Contract
 
-REST under `/api/v1`. 28 endpoints.
+REST under `/api/v1`. 29 endpoints.
 
 ---
 
@@ -21,6 +21,7 @@ REST under `/api/v1`. 28 endpoints.
 | `POST` | `/api/v1/requests/:id/cancel` | owner-scoped (victim submitter while SUBMITTED) | ADMIN (any non-terminal) | Makes the 'Cancelled' filter pill reachable for the first time, and gives the admin a way to kill a request that already has a live assignment. |
 | `POST` | `/api/v1/requests/:id/claim` | VOLUNTEER (approval_status must be APPROVED) | THE ACCEPT BUTTON. The atomic claim: SELECT ... FOR UPDATE, INSERT assignment, UPDATE request, INSERT status event, INSERT notification, COMMIT. |
 | `POST` | `/api/v1/requests/:id/assign` | ADMIN | The admin Assign dialog. Routes through the IDENTICAL claim service with assigned_by_user_id set. |
+| `POST` | `/api/v1/sms/inbound` | SMS gateway (`?key=`) | A text received by the gateway phone: `SOS …` from a registered victim files a critical rescue request (source SMS); `YES <id>` from an approved volunteer claims that request. Every answer goes back by text. |
 | `PATCH` | `/api/v1/assignments/:id` | owner-scoped (the assigned VOLUNTEER) | ADMIN | The status dialog: advance the assignment lifecycle, write progress, log hours on completion. The only live write path that feeds the 'Hours Contributed' KPI. |
 | `POST` | `/api/v1/requests/:id/feedback` | owner-scoped (victim submitter, request COMPLETED) | One rating per completed request. The UNIQUE index - not an if-statement - rejects the second submission. |
 | `GET` | `/api/v1/notifications` | any authed (always scoped to recipient_user_id = me.id) | The header bell: unread count for the badge and the dropdown list. Polled every 15s, paused on document.hidden. |
@@ -157,6 +158,15 @@ REST under `/api/v1`. 28 endpoints.
 - **Response:** `201 RequestDetail. 409 ALREADY_CLAIMED. 422 VOLUNTEER_NOT_APPROVED / not a VOLUNTEER.`
 - **Serves:** /admin/all-requests (Assign)
 - **Notes:** claimService.claim({ helpRequestId, volunteerUserId, assignedByUserId, actor }) - one function, two callers. This is why a future refactor cannot create a second code path that bypasses the invariant, and it is the first item on the abort list if week 3 ends behind (volunteers self-claim, so it is redundant to the click-path). The volunteer picker is populated by GET /api/v1/users?role=VOLUNTEER&approvalStatus=APPROVED.
+
+### `POST /api/v1/sms/inbound`
+
+- **Auth:** public allowlist entry; the caller proves it is our gateway with `?key=SMS_INBOUND_KEY` (compared in constant time). No key configured: every call is 401.
+- **Purpose:** The SOS-by-text path for phones with a signal but no data. The gateway (SMS Gateway for Android, or a provider) forwards each text it receives.
+- **Request:** `body { event: 'sms:received', payload: { message, sender | phoneNumber } }`. Other events are acknowledged and ignored.
+- **Response:** `200 { ok: true }` once handled, whatever the text said; the answer to the sender is itself a text. 401 for a wrong key, 422 for a malformed body.
+- **Texts understood:** `SOS [lat,lng [accuracy m]] [own words]`, as the offline card writes it, or a bare `SOS` typed by hand. It is placed at the position, else the saved home, else the district centre, exactly as the SOS button does. `YES <request id>`: the volunteer accepts through `claim()` and is texted the victim's number and a map link. The sender is matched to an active account by the last ten digits of their phone number. Unknown numbers get no request, only a text telling them to call 112.
+- **Notes:** The same emergency within 30 minutes (a saved SOS sent later, a gateway retry) returns the open request instead of filing another. Critical requests text every matched volunteer `Reply YES <id>`; a claim on a request that came by text texts the victim. Texts go out after the transaction commits, through `backend/src/lib/sms.ts`. With `SMS_GATEWAY_URL` unset they are printed to the console in development. `GET /api/v1/reference` returns `sosSmsNumber` (`SMS_NUMBER`), which the app keeps on the phone for when it is offline.
 
 ### `PATCH /api/v1/assignments/:id`
 

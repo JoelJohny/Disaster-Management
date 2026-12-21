@@ -1,7 +1,12 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Api } from './api';
+import { Api, type ApiError } from './api';
+
+/** The last signed-in user, so the app still knows who you are with no connection. */
+const USER_KEY = 'drms.user';
+/** Cleared on sign-out along with the user: an SOS must never go out under the next person's name. */
+export const PENDING_SOS_KEY = 'drms.pendingSos';
 
 export type Role = 'ADMIN' | 'VOLUNTEER' | 'VICTIM' | 'DONOR';
 
@@ -33,6 +38,14 @@ export class AuthStore {
 
   private readonly _user = signal<CurrentUser | null>(null);
   private readonly _ready = signal(false);
+  private readonly _remember = effect(() => {
+    const u = this._user();
+    // Not before restore() has read it: the empty start would erase the copy it needs.
+    if (!this._ready()) return;
+    try {
+      if (u) localStorage.setItem(USER_KEY, JSON.stringify(u)); else localStorage.removeItem(USER_KEY);
+    } catch { /* private mode: offline restore is lost, nothing else */ }
+  });
 
   readonly user = this._user.asReadonly();
   readonly ready = this._ready.asReadonly();
@@ -70,8 +83,9 @@ export class AuthStore {
     try {
       const r = await firstValueFrom(this.api.get<{ user: CurrentUser | null }>('/auth/me'));
       this._user.set(r.user);
-    } catch {
-      this._user.set(null);
+    } catch (e) {
+      // No connection is not a sign-out: keep the last user, so the SOS card is reachable.
+      this._user.set((e as ApiError).status === 0 ? JSON.parse(localStorage.getItem(USER_KEY) ?? 'null') : null);
     } finally {
       this._ready.set(true);
     }
@@ -96,6 +110,7 @@ export class AuthStore {
       await firstValueFrom(this.api.post('/auth/logout'));
     } finally {
       this._user.set(null);
+      localStorage.removeItem(PENDING_SOS_KEY);
       this.router.navigateByUrl('/auth/login');
     }
   }

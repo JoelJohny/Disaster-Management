@@ -47,6 +47,7 @@ Thumbs.db
 # Only genuine static assets belong in public/.
 public/*
 !public/favicon.ico
+!public/sw.js
 
 # Firebase deploy cache
 .firebase/

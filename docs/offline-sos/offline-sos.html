@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>DisasterAid — offline SOS and volunteer alerts</title>
+<style>body{margin:0;padding:24px;background:#f3f4f6;font-family:Arial,Helvetica,sans-serif}
+figure{margin:0 auto 32px;max-width:1400px;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+svg{display:block;width:100%;height:auto}</style></head>
+<body>
+<figure id="fig-layers"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 810" width="1400" height="810" font-family="Arial, Helvetica, sans-serif" role="img" aria-label="When the internet fails: which way an SOS goes">
+<defs>
+  <marker id="h-sms" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="t-sms" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2563eb"/></marker>
+  <marker id="h-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker>
+  <marker id="t-net" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/></marker>
+</defs>
+<rect width="1400" height="810" fill="#fff"/>
+<text data-t="1"  x="60" y="52" font-size="26" font-weight="700" fill="#111827" text-anchor="start" >When the internet fails — which way an SOS goes</text>
+<text data-t="2"  x="60" y="82" font-size="16" font-weight="400" fill="#4b5563" text-anchor="start" >The app uses the best connection the phone still has, from the top of this list down.</text>
+<text data-t="3" data-in="heads" x="60" y="128" font-size="14" font-weight="700" fill="#4b5563" text-anchor="start" >What the phone still has</text>
+<text data-t="4" data-in="heads" x="420" y="128" font-size="14" font-weight="700" fill="#4b5563" text-anchor="start" >What DisasterAid does</text>
+<rect id="p0" data-box="1"  x="60" y="146" width="320" height="104" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="5" data-in="p0" x="84" y="190" font-size="17" font-weight="700" fill="#111827" text-anchor="start" >Internet</text>
+<text data-t="6" data-in="p0" x="84" y="214" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >mobile data works</text>
+<line data-line="1" x1="384" y1="198" x2="414" y2="198" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<rect id="w0" data-box="1"  x="420" y="146" width="920" height="104" rx="12" fill="#ffffff" stroke="#374151" stroke-width="1.5" />
+<text data-t="7" data-in="w0" x="444" y="178" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >The app, as before</text>
+<text data-t="8" data-in="w0" x="444" y="204" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >The SOS button sends straight to the server, which alerts nearby volunteers whose skills fit:</text>
+<text data-t="9" data-in="w0" x="444" y="225" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >in the app as before, and now also by text message when the request is critical.</text>
+<g data-solid="1"><rect x="1258.6" y="158" width="69.39999999999999" height="20" rx="10" fill="#b45309"/><text x="1293.3" y="172" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">CHANGED</text></g>
+<rect id="p1" data-box="1"  x="60" y="266" width="320" height="104" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="10" data-in="p1" x="84" y="310" font-size="17" font-weight="700" fill="#111827" text-anchor="start" >Internet comes and goes</text>
+<text data-t="11" data-in="p1" x="84" y="334" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >patchy mobile data</text>
+<line data-line="1" x1="384" y1="318" x2="414" y2="318" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<rect id="w1" data-box="1"  x="420" y="266" width="920" height="104" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<text data-t="12" data-in="w1" x="444" y="298" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >SOS saved on the phone</text>
+<text data-t="13" data-in="w1" x="444" y="324" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >The app opens from the phone’s own copy with no connection, and remembers who is signed in.</text>
+<text data-t="14" data-in="w1" x="444" y="345" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >An SOS that cannot get through is kept, and sent by itself the moment the connection returns.</text>
+<g data-solid="1"><rect x="1291.4" y="278" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1309.7" y="292" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="p2" data-box="1"  x="60" y="386" width="320" height="104" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="15" data-in="p2" x="84" y="430" font-size="17" font-weight="700" fill="#111827" text-anchor="start" >Signal, but no data</text>
+<text data-t="16" data-in="p2" x="84" y="454" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >texts and calls work</text>
+<line data-line="1" x1="384" y1="438" x2="414" y2="438" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<rect id="w2" data-box="1"  x="420" y="386" width="920" height="104" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<text data-t="17" data-in="w2" x="444" y="418" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >SOS by text message</text>
+<text data-t="18" data-in="w2" x="444" y="444" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >The app writes the text with the position from GPS: “SOS 9.98160,76.29990 15m”.</text>
+<text data-t="19" data-in="w2" x="444" y="465" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >A gateway phone passes it to the server; volunteers are texted and reply “YES 57” to accept.</text>
+<g data-solid="1"><rect x="1291.4" y="398" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1309.7" y="412" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="p3" data-box="1"  x="60" y="506" width="320" height="104" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="20" data-in="p3" x="84" y="550" font-size="17" font-weight="700" fill="#111827" text-anchor="start" >Calls only</text>
+<text data-t="21" data-in="p3" x="84" y="574" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >voice works</text>
+<line data-line="1" x1="384" y1="558" x2="414" y2="558" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<rect id="w3" data-box="1"  x="420" y="506" width="920" height="104" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<text data-t="22" data-in="w3" x="444" y="538" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >Call 112</text>
+<text data-t="23" data-in="w3" x="444" y="564" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >One tap dials India’s emergency number.</text>
+<text data-t="24" data-in="w3" x="444" y="585" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >Where the service is switched on, an Android phone sends its location with the call.</text>
+<g data-solid="1"><rect x="1291.4" y="518" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1309.7" y="532" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="p4" data-box="1"  x="60" y="626" width="320" height="104" rx="12" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="25" data-in="p4" x="84" y="670" font-size="17" font-weight="700" fill="#111827" text-anchor="start" >No network</text>
+<text data-t="26" data-in="p4" x="84" y="694" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >the tower is down</text>
+<line data-line="1" x1="384" y1="678" x2="414" y2="678" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<rect id="w4" data-box="1"  x="420" y="626" width="920" height="104" rx="12" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="6 5"/>
+<text data-t="27" data-in="w4" x="444" y="658" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >Beyond any app</text>
+<text data-t="28" data-in="w4" x="444" y="684" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >The government warns every phone in the area by cell broadcast.</text>
+<text data-t="29" data-in="w4" x="444" y="705" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >Future work: LoRa mesh radios at relief camps, which need no network at all.</text>
+<g data-solid="1"><rect x="1242.2" y="638" width="85.8" height="20" rx="10" fill="#6b7280"/><text x="1285.1" y="652" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NOT BUILT</text></g>
+<rect x="60" y="771" width="26" height="16" rx="4" fill="#ecfdf5" stroke="#059669" />
+<text data-t="30" data-in="legend" x="94" y="784" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >built in this branch</text>
+<rect x="290" y="771" width="26" height="16" rx="4" fill="#ffffff" stroke="#374151" />
+<text data-t="31" data-in="legend" x="324" y="784" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >existed, changed in this branch</text>
+<rect x="600" y="771" width="26" height="16" rx="4" fill="#f9fafb" stroke="#9ca3af" stroke-dasharray="4 3"/>
+<text data-t="32" data-in="legend" x="634" y="784" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >not built: outside this project</text>
+</svg></figure>
+<figure id="fig-structure"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1068" width="1400" height="1068" font-family="Arial, Helvetica, sans-serif" role="img" aria-label="SOS by text message: structure">
+<defs>
+  <marker id="h-sms" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="t-sms" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2563eb"/></marker>
+  <marker id="h-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker>
+  <marker id="t-net" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/></marker>
+</defs>
+<rect width="1400" height="1068" fill="#fff"/>
+<text data-t="1"  x="60" y="52" font-size="26" font-weight="700" fill="#111827" text-anchor="start" >SOS by text message — structure</text>
+<text data-t="2"  x="60" y="82" font-size="16" font-weight="400" fill="#4b5563" text-anchor="start" >The phones need only an SMS signal. Only the server needs the internet.</text>
+<rect id="victim" data-box="1"  x="60" y="110" width="520" height="262" rx="14" fill="#ffffff" stroke="#374151" stroke-width="1.5" />
+<text data-t="3" data-in="victim" x="80" y="142" font-size="19" font-weight="700" fill="#111827" text-anchor="start" >Victim’s phone</text>
+<text data-t="4" data-in="victim" x="560" y="142" font-size="14" font-weight="400" fill="#4b5563" text-anchor="end" >no mobile data</text>
+<rect id="victim-r0" data-box="1" data-in="victim" x="80" y="158" width="480" height="53" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<text data-t="5" data-in="victim-r0" x="96" y="182" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Opens with no connection</text>
+<text data-t="6" data-in="victim-r0" x="96" y="203" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >service worker cache; remembers who is signed in</text>
+<g data-solid="1"><rect x="513.4" y="166" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="531.7" y="180" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="victim-r1" data-box="1" data-in="victim" x="80" y="221" width="480" height="53" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.5" />
+<text data-t="7" data-in="victim-r1" x="96" y="245" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >GPS fix from satellites</text>
+<text data-t="8" data-in="victim-r1" x="96" y="266" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >no data needed; keeps improving for up to 60 s</text>
+<g data-solid="1"><rect x="480.6" y="229" width="69.39999999999999" height="20" rx="10" fill="#b45309"/><text x="515.3" y="243" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">CHANGED</text></g>
+<rect id="victim-r2" data-box="1" data-in="victim" x="80" y="284" width="480" height="72" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="101" cy="303" r="12" fill="#111827"/><text x="101" y="308" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g>
+<text data-t="9" data-in="victim-r2" x="122" y="308" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >SOS by text</text>
+<text data-t="10" data-in="victim-r2" x="122" y="329" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >the offline card fills in the text with the position;</text>
+<text data-t="11" data-in="victim-r2" x="122" y="348" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >a saved SOS also goes out once data returns</text>
+<g data-solid="1"><rect x="513.4" y="292" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="531.7" y="306" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="volunteer" data-box="1"  x="820" y="110" width="520" height="262" rx="14" fill="#ffffff" stroke="#374151" stroke-width="1.5" />
+<text data-t="12" data-in="volunteer" x="840" y="142" font-size="19" font-weight="700" fill="#111827" text-anchor="start" >Volunteer’s phone</text>
+<text data-t="13" data-in="volunteer" x="1320" y="142" font-size="14" font-weight="400" fill="#4b5563" text-anchor="end" >no mobile data</text>
+<rect id="volunteer-r0" data-box="1" data-in="volunteer" x="840" y="158" width="480" height="72" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="861" cy="177" r="12" fill="#111827"/><text x="861" y="182" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g>
+<text data-t="14" data-in="volunteer-r0" x="882" y="182" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Alert by text, for critical requests</text>
+<text data-t="15" data-in="volunteer-r0" x="882" y="203" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >reference, help needed, about how far —</text>
+<text data-t="16" data-in="volunteer-r0" x="882" y="222" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >never a name or a phone number</text>
+<g data-solid="1"><rect x="1273.4" y="166" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1291.7" y="180" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="volunteer-r1" data-box="1" data-in="volunteer" x="840" y="240" width="480" height="53" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="861" cy="259" r="12" fill="#111827"/><text x="861" y="264" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">5</text></g>
+<text data-t="17" data-in="volunteer-r1" x="882" y="264" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Reply “YES 57” to accept</text>
+<text data-t="18" data-in="volunteer-r1" x="882" y="285" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >57 is the request’s number, given in the alert</text>
+<g data-solid="1"><rect x="1273.4" y="248" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1291.7" y="262" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="volunteer-r2" data-box="1" data-in="volunteer" x="840" y="303" width="480" height="53" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="861" cy="322" r="12" fill="#111827"/><text x="861" y="327" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">6</text></g>
+<text data-t="19" data-in="volunteer-r2" x="882" y="327" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >After accepting</text>
+<text data-t="20" data-in="volunteer-r2" x="882" y="348" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >the victim’s phone number and a map link</text>
+<g data-solid="1"><rect x="1273.4" y="311" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="1291.7" y="325" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="net" data-box="1"  x="60" y="450" width="1280" height="66" rx="33" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5" />
+<text data-t="21" data-in="net" x="700" y="478" font-size="18" font-weight="700" fill="#111827" text-anchor="middle" >Mobile network</text>
+<text data-t="22" data-in="net" x="700" y="502" font-size="14" font-weight="400" fill="#4b5563" text-anchor="middle" >texts and calls keep working when mobile data fails</text>
+<line data-line="1" x1="320" y1="376" x2="320" y2="446" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" marker-start="url(#t-sms)"/>
+<line data-line="1" x1="1080" y1="376" x2="1080" y2="446" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" marker-start="url(#t-sms)"/>
+<rect id="gw" data-box="1"  x="240" y="576" width="520" height="86" rx="12" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="262" cy="597" r="12" fill="#111827"/><text x="262" y="602" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g>
+<text data-t="23" data-in="gw" x="284" y="602" font-size="16" font-weight="700" fill="#111827" text-anchor="start" >SMS gateway — one phone number for SOS texts</text>
+<text data-t="24" data-in="gw" x="284" y="627" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >Demo: a spare Android phone with SMS Gateway for Android</text>
+<text data-t="25" data-in="gw" x="284" y="646" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >Real use: a bulk SMS provider (DLT registration)</text>
+<g data-solid="1"><rect x="713.4" y="584" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="731.7" y="598" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<line data-line="1" x1="500" y1="520" x2="500" y2="572" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" marker-start="url(#t-sms)"/>
+<rect id="srv" data-box="1"  x="60" y="732" width="840" height="280" rx="14" fill="#ffffff" stroke="#374151" stroke-width="1.5" />
+<text data-t="26" data-in="srv" x="80" y="764" font-size="19" font-weight="700" fill="#111827" text-anchor="start" >DisasterAid server</text>
+<text data-t="27" data-in="srv" x="880" y="764" font-size="14" font-weight="400" fill="#4b5563" text-anchor="end" >online</text>
+<line data-line="1" x1="500" y1="666" x2="500" y2="728" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#h-net)" marker-start="url(#t-net)"/>
+<text data-t="28" data-in="srv-gap" x="512" y="702" font-size="13" font-weight="400" fill="#6b7280" text-anchor="start" >internet (HTTPS)</text>
+<rect id="s1" data-box="1" data-in="srv" x="80" y="780" width="400" height="80" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="101" cy="799" r="12" fill="#111827"/><text x="101" y="804" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g>
+<text data-t="29" data-in="s1" x="122" y="804" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Inbound text endpoint</text>
+<text data-t="30" data-in="s1" x="122" y="825" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >POST /api/v1/sms/inbound?key=…</text>
+<text data-t="31" data-in="s1" x="122" y="844" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >reads “SOS …” and “YES 57”</text>
+<g data-solid="1"><rect x="433.4" y="788" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="451.7" y="802" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="s2" data-box="1" data-in="srv" x="490" y="780" width="390" height="80" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.5" />
+<g data-solid="1"><circle cx="511" cy="799" r="12" fill="#111827"/><text x="511" y="804" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g>
+<text data-t="32" data-in="s2" x="532" y="804" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Create request, match</text>
+<text data-t="33" data-in="s2" x="532" y="825" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >as an online SOS does; the same</text>
+<text data-t="34" data-in="s2" x="532" y="844" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >SOS twice in 30 min is kept once</text>
+<g data-solid="1"><rect x="800.6" y="788" width="69.39999999999999" height="20" rx="10" fill="#b45309"/><text x="835.3" y="802" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">CHANGED</text></g>
+<rect id="s3" data-box="1" data-in="srv" x="80" y="870" width="400" height="80" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<g data-solid="1"><circle cx="101" cy="889" r="12" fill="#111827"/><text x="101" y="894" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g>
+<text data-t="35" data-in="s3" x="122" y="894" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Texts sent after the commit</text>
+<text data-t="36" data-in="s3" x="122" y="915" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >lib/sms.ts posts to the gateway;</text>
+<text data-t="37" data-in="s3" x="122" y="934" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >with none set up, they are logged</text>
+<g data-solid="1"><rect x="433.4" y="878" width="36.599999999999994" height="20" rx="10" fill="#047857"/><text x="451.7" y="892" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle" letter-spacing="0.6">NEW</text></g>
+<rect id="s4" data-box="1" data-in="srv" x="490" y="870" width="390" height="80" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.5" />
+<g data-solid="1"><circle cx="511" cy="889" r="12" fill="#111827"/><text x="511" y="894" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">5</text></g>
+<text data-t="38" data-in="s4" x="532" y="894" font-size="15" font-weight="700" fill="#111827" text-anchor="start" >Atomic claim</text>
+<text data-t="39" data-in="s4" x="532" y="915" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >claim(): exactly one volunteer wins,</text>
+<text data-t="40" data-in="s4" x="532" y="934" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >the others are told who has it</text>
+<rect id="db" data-box="1" data-in="srv" x="80" y="960" width="800" height="34" rx="6" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.5" />
+<text data-t="41" data-in="db" x="480" y="982" font-size="14" font-weight="400" fill="#111827" text-anchor="middle" >MySQL — requests (source = SMS), notifications, assignments</text>
+<rect id="steps" data-box="1"  x="940" y="576" width="400" height="436" rx="14" fill="#f9fafb" stroke="#d1d5db" stroke-width="1.5" />
+<text data-t="42" data-in="steps" x="960" y="608" font-size="18" font-weight="700" fill="#111827" text-anchor="start" >How an SOS travels by text</text>
+<g data-solid="1"><circle cx="972" cy="639" r="12" fill="#111827"/><text x="972" y="644" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g>
+<text data-t="43" data-in="steps" x="996" y="644" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >The victim has no data. The app’s offline</text>
+<text data-t="44" data-in="steps" x="996" y="663" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >card opens a text, already filled in:</text>
+<text data-t="45" data-in="steps" x="996" y="682" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >“SOS 9.98160,76.29990 15m”</text>
+<g data-solid="1"><circle cx="972" cy="710" r="12" fill="#111827"/><text x="972" y="715" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g>
+<text data-t="46" data-in="steps" x="996" y="715" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >The gateway number receives the text and</text>
+<text data-t="47" data-in="steps" x="996" y="734" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >forwards it to the server over the internet.</text>
+<g data-solid="1"><circle cx="972" cy="762" r="12" fill="#111827"/><text x="972" y="767" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g>
+<text data-t="48" data-in="steps" x="996" y="767" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >The server files the request (source = SMS),</text>
+<text data-t="49" data-in="steps" x="996" y="786" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >texts the victim its reference, and matches</text>
+<text data-t="50" data-in="steps" x="996" y="805" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >volunteers as it does for an online SOS.</text>
+<g data-solid="1"><circle cx="972" cy="833" r="12" fill="#111827"/><text x="972" y="838" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g>
+<text data-t="51" data-in="steps" x="996" y="838" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >Each matched volunteer gets a text: the</text>
+<text data-t="52" data-in="steps" x="996" y="857" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >reference, the help needed, roughly how</text>
+<text data-t="53" data-in="steps" x="996" y="876" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >far, and the number to reply with.</text>
+<g data-solid="1"><circle cx="972" cy="904" r="12" fill="#111827"/><text x="972" y="909" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">5</text></g>
+<text data-t="54" data-in="steps" x="996" y="909" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >A volunteer replies “YES 57”. The atomic</text>
+<text data-t="55" data-in="steps" x="996" y="928" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >claim gives the request to exactly one.</text>
+<g data-solid="1"><circle cx="972" cy="956" r="12" fill="#111827"/><text x="972" y="961" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">6</text></g>
+<text data-t="56" data-in="steps" x="996" y="961" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >The winner gets the victim’s number and a</text>
+<text data-t="57" data-in="steps" x="996" y="980" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >map link; the victim, “Arun has accepted”.</text>
+<rect x="60" y="1035" width="26" height="16" rx="4" fill="#ecfdf5" stroke="#059669" />
+<text data-t="58" data-in="legend" x="94" y="1048" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >built in this branch</text>
+<rect x="290" y="1035" width="26" height="16" rx="4" fill="#fff" stroke="#9ca3af" />
+<text data-t="59" data-in="legend" x="324" y="1048" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >existed before</text>
+<line x1="470" y1="1043" x2="516" y2="1043" stroke="#2563eb" stroke-width="2.2"/>
+<text data-t="60" data-in="legend" x="524" y="1048" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >text messages over the mobile network</text>
+<line x1="800" y1="1043" x2="846" y2="1043" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6"/>
+<text data-t="61" data-in="legend" x="854" y="1048" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >internet</text>
+</svg></figure>
+<figure id="fig-sequence"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1130" width="1400" height="1130" font-family="Arial, Helvetica, sans-serif" role="img" aria-label="SOS by text message: sequence of messages">
+<defs>
+  <marker id="h-sms" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="t-sms" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#2563eb"/></marker>
+  <marker id="h-net" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#6b7280"/></marker>
+  <marker id="t-net" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M10,0 L0,5 L10,10 z" fill="#6b7280"/></marker>
+</defs>
+<rect width="1400" height="1130" fill="#fff"/>
+<text data-t="1"  x="60" y="52" font-size="26" font-weight="700" fill="#111827" text-anchor="start" >SOS by text message — step by step</text>
+<text data-t="2"  x="60" y="82" font-size="16" font-weight="400" fill="#4b5563" text-anchor="start" >Who sends what when neither the victim nor the volunteer has mobile data</text>
+<rect id="h-victim" data-box="1"  x="65" y="110" width="250" height="60" rx="10" fill="#fff" stroke="#374151" stroke-width="1.5" />
+<text data-t="3" data-in="h-victim" x="190" y="136" font-size="17" font-weight="700" fill="#111827" text-anchor="middle" >Victim’s phone</text>
+<text data-t="4" data-in="h-victim" x="190" y="158" font-size="13" font-weight="400" fill="#4b5563" text-anchor="middle" >no mobile data</text>
+<line x1="190" y1="170" x2="190" y2="1080" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 6"/>
+<rect id="h-gw" data-box="1"  x="415" y="110" width="250" height="60" rx="10" fill="#ecfdf5" stroke="#059669" stroke-width="1.5" />
+<text data-t="5" data-in="h-gw" x="540" y="136" font-size="17" font-weight="700" fill="#111827" text-anchor="middle" >SMS gateway</text>
+<text data-t="6" data-in="h-gw" x="540" y="158" font-size="13" font-weight="400" fill="#4b5563" text-anchor="middle" >Android phone or SMS provider</text>
+<line x1="540" y1="170" x2="540" y2="1080" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 6"/>
+<rect id="h-srv" data-box="1"  x="765" y="110" width="250" height="60" rx="10" fill="#fff" stroke="#374151" stroke-width="1.5" />
+<text data-t="7" data-in="h-srv" x="890" y="136" font-size="17" font-weight="700" fill="#111827" text-anchor="middle" >DisasterAid server</text>
+<text data-t="8" data-in="h-srv" x="890" y="158" font-size="13" font-weight="400" fill="#4b5563" text-anchor="middle" >online</text>
+<line x1="890" y1="170" x2="890" y2="1080" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 6"/>
+<rect id="h-vol" data-box="1"  x="1105" y="110" width="250" height="60" rx="10" fill="#fff" stroke="#374151" stroke-width="1.5" />
+<text data-t="9" data-in="h-vol" x="1230" y="136" font-size="17" font-weight="700" fill="#111827" text-anchor="middle" >Volunteer’s phone</text>
+<text data-t="10" data-in="h-vol" x="1230" y="158" font-size="13" font-weight="400" fill="#4b5563" text-anchor="middle" >no mobile data</text>
+<line x1="1230" y1="170" x2="1230" y2="1080" stroke="#9ca3af" stroke-width="1.5" stroke-dasharray="4 6"/>
+<rect id="n1" data-box="1"  x="50" y="196" width="280" height="58" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+<g data-solid="1"><circle cx="30" cy="214" r="12" fill="#111827"/><text x="30" y="219" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">1</text></g>
+<text data-t="11" data-in="n1" x="62" y="220" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >GPS fix from satellites — no data</text>
+<text data-t="12" data-in="n1" x="62" y="239" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >needed; keeps improving up to 60 s</text>
+<line data-line="1" x1="194" y1="300" x2="534" y2="300" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="13" data-in="msg" x="365" y="290" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">SOS 9.98160,76.29990 15m</text>
+<line data-line="1" x1="544" y1="360" x2="884" y2="360" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#h-net)" />
+<text data-t="14" data-in="msg" x="715" y="350" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">POST /api/v1/sms/inbound?key=…</text>
+<g data-solid="1"><circle cx="518" cy="360" r="12" fill="#111827"/><text x="518" y="365" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">2</text></g>
+<rect id="n2" data-box="1"  x="745" y="388" width="290" height="58" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+<g data-solid="1"><circle cx="725" cy="406" r="12" fill="#111827"/><text x="725" y="411" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">3</text></g>
+<text data-t="15" data-in="n2" x="757" y="412" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >file REQ-2026-000123 (source = SMS)</text>
+<text data-t="16" data-in="n2" x="757" y="431" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >match volunteers by skill and radius</text>
+<line data-line="1" x1="886" y1="500" x2="546" y2="500" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#h-net)" />
+<text data-t="17" data-in="msg" x="715" y="490" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">send the texts</text>
+<line data-line="1" x1="536" y1="560" x2="196" y2="560" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="18" data-in="msg" x="365" y="550" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">SOS received, REQ-2026-000123</text>
+<line data-line="1" x1="544" y1="620" x2="1224" y2="620" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="19" data-in="msg" x="885" y="610" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">REQ-2026-000123 Rescue (critical), about 3 km. Reply YES 57</text>
+<g data-solid="1"><circle cx="518" cy="620" r="12" fill="#111827"/><text x="518" y="625" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">4</text></g>
+<line data-line="1" x1="1226" y1="700" x2="546" y2="700" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="20" data-in="msg" x="885" y="690" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">YES 57</text>
+<g data-solid="1"><circle cx="1252" cy="700" r="12" fill="#111827"/><text x="1252" y="705" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">5</text></g>
+<line data-line="1" x1="544" y1="760" x2="884" y2="760" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#h-net)" />
+<text data-t="21" data-in="msg" x="715" y="750" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">POST /api/v1/sms/inbound?key=…</text>
+<rect id="n3" data-box="1"  x="745" y="788" width="290" height="58" rx="6" fill="#fffbeb" stroke="#d97706" stroke-width="1.5" />
+<text data-t="22" data-in="n3" x="757" y="812" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >claim(): exactly one volunteer wins;</text>
+<text data-t="23" data-in="n3" x="757" y="831" font-size="14" font-weight="400" fill="#111827" text-anchor="start" >a later YES is told who has it</text>
+<line data-line="1" x1="886" y1="900" x2="546" y2="900" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6" marker-end="url(#h-net)" />
+<text data-t="24" data-in="msg" x="715" y="890" font-size="14" font-weight="400" fill="#6b7280" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">send two texts</text>
+<line data-line="1" x1="544" y1="960" x2="1224" y2="960" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="25" data-in="msg" x="885" y="950" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">REQ-2026-000123 is yours. Call +91 98470 11234. Map link</text>
+<g data-solid="1"><circle cx="518" cy="960" r="12" fill="#111827"/><text x="518" y="965" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">6</text></g>
+<line data-line="1" x1="536" y1="1020" x2="196" y2="1020" stroke="#2563eb" stroke-width="2.2"  marker-end="url(#h-sms)" />
+<text data-t="26" data-in="msg" x="365" y="1010" font-size="14" font-weight="700" fill="#111827" text-anchor="middle" paint-order="stroke" stroke="#fff" stroke-width="7" stroke-linejoin="round">Arun has accepted your SOS</text>
+<line x1="60" y1="1107" x2="106" y2="1107" stroke="#2563eb" stroke-width="2.2"/>
+<text data-t="27" data-in="legend" x="114" y="1112" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >text message over the mobile network</text>
+<line x1="400" y1="1107" x2="446" y2="1107" stroke="#6b7280" stroke-width="2.2" stroke-dasharray="7 6"/>
+<text data-t="28" data-in="legend" x="454" y="1112" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >internet, between the gateway and the server</text>
+<circle cx="830" cy="1107" r="12" fill="#111827"/><text x="830" y="1112" font-size="13" font-weight="700" fill="#fff" text-anchor="middle">n</text>
+<text data-t="29" data-in="legend" x="850" y="1112" font-size="14" font-weight="400" fill="#4b5563" text-anchor="start" >step number, as in the structure figure</text>
+</svg></figure>
+</body></html>
