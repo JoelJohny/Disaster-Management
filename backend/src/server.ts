@@ -18,7 +18,10 @@ export function createApp() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  // Production runs behind exactly one proxy (Railway's), which appends the real
+  // client address. Anywhere else nothing sits in front, and trusting the header
+  // would let a caller pick their own IP and a fresh login-attempt budget with it.
+  app.set('trust proxy', env.isProd ? 1 : false);
 
   app.use(helmet({
     // The Angular bundle is served from this same origin; the default CSP

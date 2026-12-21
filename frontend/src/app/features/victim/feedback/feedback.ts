@@ -78,10 +78,12 @@ export class Feedback {
     } catch (e) {
       const err = e as ApiError;
       if (err.code === 'DUPLICATE_FEEDBACK') {
-        // The UNIQUE index refused it, not a check in the service.
+        // The UNIQUE index refused it, not a check in the service. The panel says
+        // so; a red "could not submit" toast beside it would contradict it.
         this.error.set('You have already rated this request. Only one rating is allowed.');
+      } else {
+        this.toast.error('Could not submit', err.message);
       }
-      this.toast.error('Could not submit', err.message);
     } finally {
       this.busy.set(false);
     }

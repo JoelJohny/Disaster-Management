@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import { env } from '../config/env.js';
+import { conflict } from '../lib/errors.js';
 
 export const pool = mysql.createPool({
   host: env.db.host,
@@ -40,20 +41,39 @@ export async function exec(sql: string, params: any[] = []) {
 
 /**
  * Run `fn` inside a transaction on a dedicated connection.
- * Commits on success, rolls back on any throw.
+ * Commits on success, rolls back on any throw. A deadlock (1213) means InnoDB
+ * has already rolled the whole transaction back and asks for it to be run
+ * again, so it is — `fn` must therefore only touch the database.
+ *
+ * `lock` names a MySQL lock held from before the transaction starts until
+ * after it commits, so only one such transaction runs at a time across every
+ * app instance. It locks no rows: nothing else waits on it.
  */
-export async function tx<T>(fn: (c: mysql.PoolConnection) => Promise<T>): Promise<T> {
-  const c = await pool.getConnection();
-  try {
-    await c.beginTransaction();
-    const out = await fn(c);
-    await c.commit();
-    return out;
-  } catch (e) {
-    try { await c.rollback(); } catch { /* connection already gone */ }
-    throw e;
-  } finally {
-    c.release();
+export async function tx<T>(fn: (c: mysql.PoolConnection) => Promise<T>, lock?: string): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const c = await pool.getConnection();
+    let locked = false;
+    try {
+      if (lock) {
+        // Waiting is better than refusing: the queue drains at one short transaction each.
+        // shortcut: one queue for all submissions; a sequence table would let them overlap, if volume ever needs it.
+        const [rows]: any = await c.query('SELECT GET_LOCK(?, 30) AS ok', [lock]);
+        locked = rows[0]?.ok === 1;
+        if (!locked) throw conflict('The system is busy. Please try again.', 'LOCK_TIMEOUT');
+      }
+      await c.beginTransaction();
+      const out = await fn(c);
+      await c.commit();
+      return out;
+    } catch (e: any) {
+      try { await c.rollback(); } catch { /* connection already gone */ }
+      if (e?.errno === 1213 && attempt < 3) continue;
+      throw e;
+    } finally {
+      // Released after the commit, so the next holder reads what this one wrote.
+      if (locked) await c.query('SELECT RELEASE_LOCK(?)', [lock]).catch(() => {});
+      c.release();
+    }
   }
 }
 

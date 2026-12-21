@@ -541,7 +541,10 @@ errors, no expiry banner. `GET /requests?scope=all`, `/users`, `/notifications`,
 `/dashboard/admin` and `/volunteers` still return `401` to an anonymous caller, and the
 backend suite passes 19/19 from a clean seed.
 
-### 8.2 Cancelling a request leaves its assignment live
+### 8.2 Cancelling a request leaves its assignment live — FIXED
+
+**Fixed:** `cancel()` now releases any active assignment in the same transaction and
+notifies the volunteer, so the card leaves *My tasks*.
 
 `cancel()` updates only the `requests` row and appends a status event; it never touches
 `assignments`. Cancelling an `ASSIGNED` or `IN_PROGRESS` request leaves the volunteer's
@@ -549,14 +552,19 @@ card on *My tasks* with working-looking **Start** / **Complete** / **Release** b
 each of which then fails, because the request is in a terminal state. The card never
 clears.
 
-### 8.3 A deactivated volunteer can still be dispatched
+### 8.3 A deactivated volunteer can still be dispatched — FIXED
+
+**Fixed:** the assign handler now requires `u.is_active = TRUE`, like the picker feed.
 
 The picker feed (`GET /volunteers`) filters `u.is_active = TRUE`, but the assign handler
 re-validates only role and approval status — not `is_active`. Posting a deactivated
 volunteer's id succeeds and creates an assignment that user can never act on, since their
 session is rejected at load.
 
-### 8.4 Pagination on All requests is inconsistent
+### 8.4 Pagination on All requests is inconsistent — FIXED
+
+**Fixed:** the screen owns its page size (25) for both the request and the page count, and
+every filter change returns to page 1.
 
 The component asks for `pageSize: 25`, but that value is spread *after* the store's own
 `pageSize`, so the server paginates by 25 while the store still believes 10. With 20
@@ -566,14 +574,20 @@ already visible — and **Next** renders an empty table. Visible in the screensh
 Related: changing the category or urgency select does not reset the page number, so
 filtering from a later page can land on an empty state.
 
-### 8.5 The ALL filter pill shows the filtered total
+### 8.5 The ALL filter pill shows the filtered total — FIXED
+
+**Fixed:** ALL is now the sum of the per-status counts, on both screens.
 
 `countFor('ALL')` returns the current query's total, while the other pills read
 per-status counts computed with the status filter removed. Selecting **SUBMITTED** makes
 the ALL badge drop from 20 to 6. Affects both `/admin/all-requests` and
 `/victim/my-requests`.
 
-### 8.6 The dispatching admin is never recorded
+### 8.6 The dispatching admin is never recorded — FIXED
+
+**Fixed:** `claim()` takes the dispatching admin: `assigned_by` is written, the ASSIGNED
+timeline row names the admin ("Assigned to …"), and the victim is told the volunteer
+*has been assigned* rather than *has accepted*.
 
 `assignments.assigned_by` exists in the schema and is never written. The assign route
 calls `claim()` with a synthesised identity for the *target volunteer*, so the timeline
@@ -598,20 +612,20 @@ against a database reset in a `beforeAll`. Workaround today: `npm run db:reset` 
 - **Admin powers are API-only.** The server grants an admin bypass to cancel, start,
   complete and release any assignment, but no screen exposes them. The only dispatch
   control in the UI is **Assign**.
-- **An admin can open `/victim/feedback/:id`** (the route allows `VICTIM, ADMIN`) but the
+- *(Fixed: the route is now victim-only.)* **An admin can open `/victim/feedback/:id`** (the route allows `VICTIM, ADMIN`) but the
   endpoint is `VICTIM`-only, so submitting returns `403`.
-- **The consent-checkbox error is dead code.** `requiredTrue` sets the error key
+- *(Fixed: the checkbox is matched by name.)* **The consent-checkbox error is dead code.** `requiredTrue` sets the error key
   `required`, which is tested first, so the friendly *"You must accept the terms"* message
   is unreachable; users see *"This field is required"*.
-- **The completion dialog discards input on failure** — it closes unconditionally, losing
+- *(Fixed: it stays open on a refusal and names the field.)* **The completion dialog discards input on failure** — it closes unconditionally, losing
   typed hours and notes even when the server refused the update.
-- **SOS requests are stored as `source = 'WEB'`.** The `SOS` enum value is never written
+- *(Fixed: stored as `SOS`.)* **SOS requests are stored as `source = 'WEB'`.** The `SOS` enum value is never written
   by any code path, so SOS and form submissions are indistinguishable in the data.
-- **A duplicate rating shows two contradictory notices** — an amber "already rated" panel
+- *(Fixed: only the panel.)* **A duplicate rating shows two contradictory notices** — an amber "already rated" panel
   and a red error toast.
-- **Disasters cannot be edited or ended** — there is no `PATCH`/`DELETE` endpoint, and a
+- *(Fixed: editable and resolvable; reversed or malformed dates are a 422.)* **Disasters cannot be edited or ended** — there is no `PATCH`/`DELETE` endpoint, and a
   reversed date range surfaces as a `500` rather than a validation error.
-- **The CSV export is unescaped** — safe only because the seeded category names contain
+- *(Fixed: RFC 4180 quoting, formulas defused.)* **The CSV export is unescaped** — safe only because the seeded category names contain
   no commas or quotes.
 
 ---

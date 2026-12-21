@@ -1,6 +1,6 @@
 import type { PoolConnection } from 'mysql2/promise';
 import { q, q1, tx, exec } from '../db/pool.js';
-import { coordsFor } from '../lib/geo.js';
+import { coordsFor, nearestDistrict } from '../lib/geo.js';
 import { conflict, notFound, validation } from '../lib/errors.js';
 import { addAudit, addNotification } from '../repositories/requests.repo.js';
 import type { AuthUser } from '../middleware/auth.js';
@@ -106,11 +106,18 @@ async function assertDisaster(disasterId: number | null | undefined) {
   }
 }
 
+/** The camp's point as given, which must be in the area served, or its district centre. */
+function campPoint(input: CampBody) {
+  if (input.latitude == null || input.longitude == null) return coordsFor(input.district);
+  if (!nearestDistrict(input.latitude, input.longitude).inServiceArea) {
+    throw validation({ latitude: 'That location is outside the area this service covers.' });
+  }
+  return { lat: input.latitude, lng: input.longitude };
+}
+
 export async function createCamp(admin: AuthUser, input: CampBody) {
   await assertDisaster(input.disasterId);
-  const at = input.latitude != null && input.longitude != null
-    ? { lat: input.latitude, lng: input.longitude }
-    : coordsFor(input.district);
+  const at = campPoint(input);
   const res = await exec(
     `INSERT INTO relief_camps
        (disaster_id, name, address, district, latitude, longitude, capacity, current_occupancy, status, contact_phone)
@@ -127,9 +134,7 @@ export async function updateCamp(admin: AuthUser, id: number, input: CampBody) {
   await assertDisaster(input.disasterId);
   const existing = await q1<any>('SELECT id FROM relief_camps WHERE id = ?', [id]);
   if (!existing) throw notFound('Camp not found.');
-  const at = input.latitude != null && input.longitude != null
-    ? { lat: input.latitude, lng: input.longitude }
-    : coordsFor(input.district);
+  const at = campPoint(input);
   await exec(
     `UPDATE relief_camps
         SET disaster_id = ?, name = ?, address = ?, district = ?, latitude = ?, longitude = ?,
@@ -344,14 +349,15 @@ export async function transfer(admin: AuthUser, fromCampId: number, input: Trans
   if (to.status === 'CLOSED') throw validation({ toCampId: `${to.name} is closed.` });
 
   await tx(async c => {
-    // Lock both lines in a fixed order (by camp id), so two opposite transfers
-    // of the same item cannot each hold one lock and wait for the other.
-    await c.execute(
-      `INSERT INTO camp_inventory (camp_id, item_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = id`,
-      [input.toCampId, input.itemId]);
+    // Lock both lines in a fixed order (by camp id) BEFORE touching either, so
+    // two opposite transfers of the same item cannot each hold one lock and
+    // wait for the other. The upsert must come second: it locks the line it hits.
     await c.query(
       'SELECT id FROM camp_inventory WHERE item_id = ? AND camp_id IN (?) ORDER BY camp_id FOR UPDATE',
       [input.itemId, [fromCampId, input.toCampId]]);
+    await c.execute(
+      `INSERT INTO camp_inventory (camp_id, item_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE id = id`,
+      [input.toCampId, input.itemId]);
 
     const out = await applyMovement(c, {
       campId: fromCampId, itemId: input.itemId, kind: 'TRANSFER_OUT', delta: -input.quantity,

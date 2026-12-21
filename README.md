@@ -62,8 +62,9 @@ The parts of this build that are more than CRUD:
   with an explicit public allowlist, so a route added later without a thought about security
   is protected by default rather than exposed by default.
 - **Personal data is released on acceptance, not on listing.** A victim's name, phone, and
-  exact address are not in the open-requests payload at all — hiding them in the UI would
-  not be security.
+  exact address — the typed landmark included — are not in the open-requests payload at
+  all, and its distances are measured to a point snapped to a ~1 km grid, so distances from
+  chosen origins cannot locate a household. Hiding them in the UI would not be security.
 - **Append-only audit trail.** The application database account is granted `SELECT` and
   `INSERT` on `request_status_events`, `audit_logs` and `stock_movements`, but never
   `UPDATE` or `DELETE`, so rewriting history fails at the engine. Every audit row carries the
@@ -106,7 +107,7 @@ The parts of this build that are more than CRUD:
 | Auth | JWT in an `httpOnly` cookie, bcrypt hashing, role guards |
 | Validation | Zod contracts shared by client and server (`packages/contracts`) |
 | Maps | Leaflet with OpenStreetMap tiles (the map background needs a network; markers do not) |
-| Tests | Vitest + Supertest — 64 integration tests across 15 suites |
+| Tests | Vitest + Supertest — 80 integration tests across 17 suites |
 
 18 tables · 55 API endpoints · four roles.
 
@@ -186,6 +187,7 @@ docs/               design documents (see below)
 
 | Document | What it covers |
 |---|---|
+| [docs/HOW-TO-RUN-FOR-KIDS.md](docs/HOW-TO-RUN-FOR-KIDS.md) | How to run it, in the simplest possible words |
 | [docs/SCREENS.md](docs/SCREENS.md) | Every screen in the running app, with screenshots |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Deploying to Railway: Docker image, database setup, verification |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Cold start, daily start, reset, and what to do when something breaks |

@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from '../../../core/services/api';
 import { ToastService } from '../../../core/services/toast';
 import { StatePanel } from '../../../shared/state-panel';
+import { ConfirmDialog } from '../../../shared/confirm-dialog';
 import { STATUS_CLASS, label, money, when } from '../../../shared/ui';
 import type {
   CampOption, CatalogueItem, Donation, DonationSummary,
@@ -20,7 +21,7 @@ type Filter = (typeof FILTERS)[number];
  */
 @Component({
   selector: 'app-admin-donations',
-  imports: [FormsModule, RouterLink, StatePanel],
+  imports: [FormsModule, RouterLink, StatePanel, ConfirmDialog],
   templateUrl: './donations.html',
 })
 export class AdminDonations {
@@ -126,13 +127,20 @@ export class AdminDonations {
     }
   }
 
-  async cancel(d: Donation): Promise<void> {
+  /** The pledge awaiting confirmation: cancelling cannot be undone, so it is asked first. */
+  readonly cancelling = signal<Donation | null>(null);
+
+  async cancel(): Promise<void> {
+    const d = this.cancelling();
+    if (!d) return;
     try {
       await firstValueFrom(this.api.post(`/donations/${d.id}/cancel`));
       this.toast.success('Pledge cancelled', d.reference);
       this.load();
     } catch (e) {
       this.toast.error('Could not cancel', (e as ApiError).message);
+    } finally {
+      this.cancelling.set(null);
     }
   }
 

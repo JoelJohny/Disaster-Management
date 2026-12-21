@@ -23,7 +23,7 @@ export class MainLayout implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.onResize();
     this.ref.load();
-    this.notifications.startPolling(20_000);
+    this.notifications.startPolling();
   }
 
   ngOnDestroy(): void {

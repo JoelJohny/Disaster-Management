@@ -66,7 +66,14 @@ export function createMap(
 
   return {
     map,
-    destroy() { resize.disconnect(); map.remove(); },
+    destroy() {
+      resize.disconnect();
+      // Leaflet 1.9 ends a zoom animation from a 250 ms timer that remove() does
+      // not cancel; with this flag cleared that late call returns at once instead
+      // of moving a map that no longer exists.
+      (map as any)._animatingZoom = false;
+      map.remove();
+    },
   };
 }
 

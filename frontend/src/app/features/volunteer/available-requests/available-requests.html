@@ -16,8 +16,9 @@
 }
 
 <div class="mb-4 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-gray-700">
-  🔒 Names and phone numbers are hidden until you accept. You see only the
-  category, the urgency, an approximate distance and how many people are affected.
+  🔒 Names, phone numbers and the exact place are hidden until you accept. You see the
+  category, the urgency, the district, an approximate distance, how many people are
+  affected and what they wrote about their situation.
 </div>
 
 <!-- controls -->
@@ -130,8 +131,8 @@
           }
           <dt class="text-gray-500">People</dt>
           <dd class="font-medium text-gray-900">{{ r.peopleCount }}</dd>
-          <dt class="text-gray-500">Area</dt>
-          <dd class="font-medium text-gray-900">{{ r.locationText }}</dd>
+          <dt class="text-gray-500">District</dt>
+          <dd class="font-medium text-gray-900">{{ r.district }}</dd>
           <dt class="text-gray-500">Waiting</dt>
           <dd class="font-medium text-gray-900">{{ when(r.submittedAt) }}</dd>
         </dl>

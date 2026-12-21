@@ -30,7 +30,8 @@ export const routes: Routes = [
           { path: 'dashboard', loadComponent: () => import('./features/dashboard/victim-dashboard/victim-dashboard').then(m => m.VictimDashboard) },
           { path: 'submit-request', loadComponent: () => import('./features/victim/request/request').then(m => m.SubmitRequest) },
           { path: 'my-requests', loadComponent: () => import('./features/victim/request-status/request-status').then(m => m.RequestStatus) },
-          { path: 'feedback/:requestId', loadComponent: () => import('./features/victim/feedback/feedback').then(m => m.Feedback) },
+          // Victim only, like the endpoint: an admin could open the form but never submit it.
+          { path: 'feedback/:requestId', canMatch: [roleGuard('VICTIM')], loadComponent: () => import('./features/victim/feedback/feedback').then(m => m.Feedback) },
         ],
       },
 

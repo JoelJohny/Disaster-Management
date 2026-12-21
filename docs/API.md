@@ -312,7 +312,7 @@ No second cookie. No token in localStorage. No Authorization header anywhere in 
 
 --- JWT ---
 payload: { sub: <users.id>, role: 'ADMIN'|'VOLUNTEER'|'VICTIM', tv: <users.token_version>, iat, exp }
-algorithm: HS256, secret from env JWT_SECRET (>=32 chars, validated at boot by config/env.ts - the server refuses to start without it)
+algorithm: HS256, secret from env JWT_SECRET (>=32 chars, validated at boot by config/env.ts - in production the server refuses to start without one, or on the published development default)
 expiresIn: '12h', identical to the cookie maxAge so the cookie and the token die together and there is no "cookie present but token expired" limbo.
 
 --- THE REQUEST PATH, EVERY TIME ---

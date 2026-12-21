@@ -280,8 +280,12 @@ export const CreateDisasterBody = z.object({
   radiusKm: z.coerce.number().int().min(1).max(200).default(25),
   helplineNumber: z.string().trim().max(20).optional(),
   description: z.string().trim().max(500).optional(),
-  startDate: z.string().min(1, 'Choose a start date'),
-  endDate: z.string().optional().nullable(),
+  // Calendar days in Kerala, YYYY-MM-DD; the server turns them into instants.
+  startDate: z.string().date('Choose a valid start date'),
+  endDate: z.string().date('Choose a valid end date').optional().nullable(),
+}).refine(v => !v.endDate || v.endDate >= v.startDate, {
+  message: 'The end date cannot be before the start date',
+  path: ['endDate'],
 });
 export type CreateDisasterBody = z.infer<typeof CreateDisasterBody>;
 export const UpdateDisasterBody = CreateDisasterBody;
@@ -298,7 +302,10 @@ export const CampBody = z
     capacity: z.coerce.number().int().min(1, 'Capacity must be at least 1').max(100_000),
     currentOccupancy: z.coerce.number().int().min(0, 'Cannot be negative').max(100_000),
     status: z.enum(CAMP_STATUSES),
-    contactPhone: z.string().trim().max(20).optional().nullable(),
+    // A camp's line is often a landline (+91 484 260 1001), so not the mobile-only rule.
+    contactPhone: z.string().trim()
+      .regex(/^\+?\d[\d\s-]{5,18}$/, 'Enter a valid phone number')
+      .optional().nullable(),
     disasterId: id.optional().nullable(),
   })
   .refine(v => bothOrNeither(v.latitude, v.longitude), {
@@ -488,7 +495,7 @@ export interface RequestDto {
   urgency: Urgency;
   status: RequestStatus;
   description: string;
-  locationText: string;
+  locationText: string | null;
   district: string;
   peopleCount: number;
   source: string;
@@ -533,7 +540,8 @@ export interface StatusEventDto {
   id: number;
   fromStatus: RequestStatus | null;
   toStatus: RequestStatus;
-  actorName: string;
+  /** Null where it would name the victim to someone not yet entitled to know. */
+  actorName: string | null;
   actorRole: Role;
   reason: string | null;
   occurredAt: string;

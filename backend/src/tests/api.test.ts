@@ -94,6 +94,15 @@ describe('authentication', () => {
 });
 
 // --------------------------------------------------------------- RBAC ----
+describe('sign-out', () => {
+  it('revokes the session itself, so a copied cookie stops working', async () => {
+    const { cookie } = await registerAs('DONOR');
+    expect((await request(app).get('/api/v1/notifications').set('Cookie', cookie)).status).toBe(200);
+    expect((await request(app).post('/api/v1/auth/logout').set('Cookie', cookie)).status).toBe(200);
+    expect((await request(app).get('/api/v1/notifications').set('Cookie', cookie)).status).toBe(401);
+  });
+});
+
 describe('access control', () => {
   it('refuses an unauthenticated request', async () => {
     expect((await request(app).get('/api/v1/requests')).status).toBe(401);
@@ -161,6 +170,49 @@ describe('personal data', () => {
     );
     expect(audit).not.toBeNull();
   });
+
+  it('withholds the typed address and the victim’s name in the timeline until acceptance', async () => {
+    const made = await request(app).post('/api/v1/requests').set('Cookie', victim).send({
+      categoryCode: 'FOOD_WATER', urgency: 'LOW', district: 'Ernakulam', peopleCount: 1,
+      locationText: 'House 14B, behind the blue gate', description: 'Privacy test fixture, safe to ignore.',
+    });
+    expect(made.status).toBe(201);
+
+    const pool = await request(app).get(`/api/v1/requests?scope=available&q=${made.body.reference}`)
+      .set('Cookie', volunteer);
+    expect(pool.body.items[0].locationText).toBeNull();
+    const detail = await request(app).get(`/api/v1/requests/${made.body.id}`).set('Cookie', volunteer);
+    expect(detail.body.request.locationText).toBeNull();
+    expect(detail.body.timeline[0].actorName).toBeNull();
+    // ...nor can the pool be searched by what it withholds.
+    for (const term of ['Priya', 'blue gate']) {
+      const s = await request(app).get(`/api/v1/requests?scope=available&q=${encodeURIComponent(term)}`)
+        .set('Cookie', volunteer);
+      expect(s.body.items.find((r: any) => r.id === made.body.id)).toBeUndefined();
+    }
+    // The owner still sees all of it.
+    const own = await request(app).get(`/api/v1/requests/${made.body.id}`).set('Cookie', victim);
+    expect(own.body.request.locationText).toBe('House 14B, behind the blue gate');
+    expect(own.body.timeline[0].actorName).toBe('Priya Menon');
+
+    await request(app).post(`/api/v1/requests/${made.body.id}/cancel`).set('Cookie', victim).send({});
+  });
+});
+
+// ---------------------------------------------------- request references ---
+describe('request references', () => {
+  it('gives each of 8 simultaneous submissions its own reference, and none a 500', async () => {
+    const results = await Promise.all(Array.from({ length: 8 }, () =>
+      request(app).post('/api/v1/requests').set('Cookie', victim).send({
+        categoryCode: 'FOOD_WATER', urgency: 'LOW', district: 'Ernakulam', peopleCount: 1,
+        locationText: 'Concurrency fixture', description: 'Concurrency test fixture, safe to ignore.',
+      })));
+    expect(results.map(r => r.status)).toEqual(Array(8).fill(201));
+    expect(new Set(results.map(r => r.body.reference)).size).toBe(8);
+    for (const r of results) {
+      await request(app).post(`/api/v1/requests/${r.body.id}/cancel`).set('Cookie', victim).send({});
+    }
+  });
 });
 
 // ------------------------------------------------- THE CONCURRENCY TEST ---
@@ -220,6 +272,63 @@ describe('status lifecycle', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe('ILLEGAL_TRANSITION');
+  });
+
+  const fixture = async () => {
+    const made = await request(app).post('/api/v1/requests').set('Cookie', victim).send({
+      categoryCode: 'FOOD_WATER', urgency: 'LOW', district: 'Ernakulam', peopleCount: 1,
+      locationText: 'Lifecycle fixture', description: 'Lifecycle test fixture, safe to ignore.',
+    });
+    expect(made.status).toBe(201);
+    return made.body as { id: number; reference: string };
+  };
+  const notified = (type: string, reference: string) => q1<any>(
+    `SELECT recipient_id FROM notifications WHERE type = ? AND body LIKE ?`, [type, `%${reference}%`]);
+
+  it('stands the volunteer down, and tells them, when an accepted request is cancelled', async () => {
+    const { id, reference } = await fixture();
+    expect((await request(app).post(`/api/v1/requests/${id}/claim`).set('Cookie', volunteer)).status).toBe(201);
+    expect((await request(app).post(`/api/v1/requests/${id}/cancel`).set('Cookie', victim).send({})).status).toBe(200);
+
+    const a = await q1<any>('SELECT status, volunteer_id FROM assignments WHERE request_id = ?', [id]);
+    expect(a.status).toBe('RELEASED');
+    expect((await notified('REQUEST_CANCELLED', reference))?.recipient_id).toBe(a.volunteer_id);
+    const tasks = await request(app).get('/api/v1/requests?scope=assigned&pageSize=100').set('Cookie', volunteer);
+    expect(tasks.body.items.find((r: any) => r.id === id)).toBeUndefined();
+  });
+
+  it('tells the victim when their volunteer releases the request', async () => {
+    const { id, reference } = await fixture();
+    expect((await request(app).post(`/api/v1/requests/${id}/claim`).set('Cookie', volunteer)).status).toBe(201);
+    const a = await q1<any>(`SELECT id FROM assignments WHERE request_id = ? AND status = 'ASSIGNED'`, [id]);
+    expect((await request(app).patch(`/api/v1/assignments/${a.id}`).set('Cookie', volunteer)
+      .send({ action: 'RELEASE' })).status).toBe(200);
+    const victimId = (await q1<any>(`SELECT id FROM users WHERE email = 'priya@drms.local'`)).id;
+    expect((await notified('REQUEST_RELEASED', reference))?.recipient_id).toBe(victimId);
+    await request(app).post(`/api/v1/requests/${id}/cancel`).set('Cookie', victim).send({});
+  });
+
+  it('records the administrator who assigns a request, and refuses a deactivated volunteer', async () => {
+    const { id } = await fixture();
+    const sneha = (await q1<any>(`SELECT id FROM users WHERE email = 'sneha@drms.local'`)).id;
+    const adminId = (await q1<any>(`SELECT id FROM users WHERE email = 'admin@drms.local'`)).id;
+
+    await exec('UPDATE users SET is_active = FALSE WHERE id = ?', [sneha]);
+    try {
+      const refused = await request(app).post(`/api/v1/requests/${id}/assign`).set('Cookie', admin)
+        .send({ volunteerId: sneha });
+      expect(refused.status).toBe(400);
+    } finally {
+      await exec('UPDATE users SET is_active = TRUE WHERE id = ?', [sneha]);
+    }
+
+    const ok = await request(app).post(`/api/v1/requests/${id}/assign`).set('Cookie', admin).send({ volunteerId: sneha });
+    expect(ok.status).toBe(201);
+    const a = await q1<any>(`SELECT assigned_by FROM assignments WHERE request_id = ? AND status = 'ASSIGNED'`, [id]);
+    expect(a.assigned_by).toBe(adminId);
+    const detail = await request(app).get(`/api/v1/requests/${id}`).set('Cookie', victim);
+    expect(detail.body.timeline.at(-1)).toMatchObject({ toStatus: 'ASSIGNED', actorRole: 'ADMIN' });
+    await request(app).post(`/api/v1/requests/${id}/cancel`).set('Cookie', admin).send({});
   });
 });
 
@@ -359,8 +468,17 @@ describe('GPS location', () => {
       .set('Cookie', volunteer);
     expect(res.status).toBe(200);
     const mine = res.body.items.find((r: any) => r.id === gpsId);
-    expect(mine.distanceKm).toBe(0);
-    expect(res.body.items[0].distanceKm).toBe(0);   // nearest first
+    expect(mine.distanceKm).toBeLessThan(1);
+    expect(res.body.items[0].distanceKm).toBeLessThanOrEqual(mine.distanceKm);   // nearest first
+  });
+
+  it('measures pool distances to a coarse point, so chosen origins cannot pin a household down', async () => {
+    // ALUVA snaps to the 0.01° grid point (10.10, 76.36): from there the distance is
+    // zero, so three chosen origins can find the grid square and never the house.
+    const res = await request(app)
+      .get(`/api/v1/requests?scope=available&pageSize=100&nearLat=10.10&nearLng=76.36`)
+      .set('Cookie', volunteer);
+    expect(res.body.items.find((r: any) => r.id === gpsId).distanceKm).toBe(0);
   });
 
   it('resolves a point to its district, and knows when it is outside Kerala', async () => {
@@ -531,7 +649,7 @@ describe('skill matching', () => {
 
     const fromBase = await request(app).get('/api/v1/requests?scope=available&pageSize=100').set('Cookie', newVolunteer);
     expect(fromBase.body.origin.kind).toBe('HOME');
-    expect(fromBase.body.items.find((r: any) => r.id === medicalId).distanceKm).toBe(0);
+    expect(fromBase.body.items.find((r: any) => r.id === medicalId).distanceKm).toBeLessThan(1);
 
     await request(app).delete('/api/v1/auth/me/location').set('Cookie', newVolunteer);
     const fromDistrict = await request(app).get('/api/v1/requests?scope=available&pageSize=100').set('Cookie', newVolunteer);
@@ -643,6 +761,24 @@ describe('camp inventory', () => {
       { camp_id: campA, kind: 'TRANSFER_OUT', change_qty: -20, other_camp_id: campB },
       { camp_id: campB, kind: 'TRANSFER_IN',  change_qty: 20,  other_camp_id: campA },
     ]);
+  });
+
+  it('runs opposite transfers at the same moment without a deadlock reaching the caller', async () => {
+    const leg = (from: number, to: number) => request(app).post(`/api/v1/camps/${from}/transfer`)
+      .set('Cookie', admin).send({ itemId: riceId, toCampId: to, quantity: 1 });
+    const res = await Promise.all(Array.from({ length: 5 }).flatMap(() => [leg(campA, campB), leg(campB, campA)]));
+    expect(res.map(r => r.status)).toEqual(Array(10).fill(200));
+    expect(await stockOf(campA, riceId)).toBe(27);   // five each way: back where it was
+    expect(await stockOf(campB, riceId)).toBe(20);
+  });
+
+  it('refuses a camp outside Kerala, or a phone that is not a number, and takes a landline', async () => {
+    const post = (extra: Record<string, unknown>) =>
+      request(app).post('/api/v1/camps').set('Cookie', admin).send({ ...camp(`Test camp ${stamp}`), ...extra });
+    expect((await post({ latitude: 28.6139, longitude: 77.209 })).status).toBe(422);   // New Delhi
+    expect((await post({ contactPhone: 'call-me-maybe' })).status).toBe(422);
+    const landline = await post({ contactPhone: '+91 484 260 1001', status: 'CLOSED' });
+    expect(landline.status).toBe(201);
   });
 
   it('alerts administrators when an item drops below its minimum', async () => {
@@ -811,10 +947,14 @@ describe('audit log', () => {
 
 // ------------------------------------------------------------- disasters --
 describe('disaster events', () => {
+  const keralaToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
   it('resolves an active event by ending it now, and refuses to resolve it twice', async () => {
+    // Starting "today" must be ACTIVE at any hour: read as UTC midnight it stayed
+    // UPCOMING until 05:30 in Kerala.
     const created = await request(app).post('/api/v1/disasters').set('Cookie', admin).send({
       title: `Test event ${Date.now()}`, type: 'Flood', severity: 'LOW', district: 'Kasaragod',
-      radiusKm: 5, startDate: new Date(Date.now() - 86_400_000).toISOString(),
+      radiusKm: 5, startDate: keralaToday,
     });
     expect(created.body.state).toBe('ACTIVE');
 
@@ -826,6 +966,15 @@ describe('disaster events', () => {
     const again = await request(app).post(`/api/v1/disasters/${created.body.id}/resolve`).set('Cookie', admin);
     expect(again.status).toBe(400);
     expect(again.body.error.code).toBe('NOT_ACTIVE');
+  });
+
+  it('refuses reversed or malformed dates as a validation error, not a 500', async () => {
+    const send = (dates: Record<string, string>) => request(app).post('/api/v1/disasters').set('Cookie', admin)
+      .send({ title: 'Bad dates', type: 'Flood', severity: 'LOW', district: 'Kasaragod', radiusKm: 5, ...dates });
+    const reversed = await send({ startDate: '2026-12-10', endDate: '2026-12-01' });
+    expect(reversed.status).toBe(422);
+    expect(reversed.body.error.fieldErrors.endDate).toBeTruthy();
+    expect((await send({ startDate: 'not-a-date' })).status).toBe(422);
   });
 });
 

@@ -31,26 +31,30 @@ export class AssignedTasks {
 
   constructor() { this.load(); }
 
-  load(): void { this.store.load('assigned', { pageSize: 50 }); }
+  load(): void { this.store.load('assigned', { page: 1, pageSize: 50 }); }
 
   active(r: RequestItem): boolean {
     return r.assignment?.status === 'ASSIGNED' || r.assignment?.status === 'IN_PROGRESS';
   }
 
-  private async act(r: RequestItem, payload: Record<string, unknown>, ok: string): Promise<void> {
-    if (!r.assignment) return;
+  /** Resolves true when the server accepted the update. */
+  private async act(r: RequestItem, payload: Record<string, unknown>, ok: string): Promise<boolean> {
+    if (!r.assignment) return false;
     this.busy.set(r.id);
     try {
       await this.store.updateAssignment(r.assignment.id, payload);
       this.toast.success(ok, r.reference);
       this.load();
+      return true;
     } catch (e) {
       const err = e as ApiError;
       // ILLEGAL_TRANSITION is the server refusing a step the lifecycle forbids.
+      // A field error (e.g. too many hours) names the field, which this toast must say.
       this.toast.error(
         err.code === 'ILLEGAL_TRANSITION' ? 'Not allowed' : 'Could not update',
-        err.message,
+        Object.values(err.fieldErrors ?? {})[0] ?? err.message,
       );
+      return false;
     } finally {
       this.busy.set(null);
     }
@@ -81,11 +85,12 @@ export class AssignedTasks {
   async confirmComplete(): Promise<void> {
     const r = this.completing();
     if (!r) return;
-    await this.act(
+    const done = await this.act(
       r,
       { action: 'COMPLETE', hoursLogged: this.hours, completionNotes: this.notes || undefined },
       'Task completed',
     );
-    this.completing.set(null);
+    // On a refusal the dialog stays open, so the typed hours and notes survive to be corrected.
+    if (done) this.completing.set(null);
   }
 }

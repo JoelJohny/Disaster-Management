@@ -6,6 +6,20 @@ function required(name: string, fallback?: string): string {
   return v;
 }
 
+const DEV_JWT_SECRET = 'dev-only-secret-change-me-in-production-0123456789';
+
+/**
+ * The development secret is published in this repository, so anyone holding
+ * it can sign an administrator's session. Production refuses to start on it.
+ */
+function jwtSecret(): string {
+  const secret = process.env.JWT_SECRET || DEV_JWT_SECRET;
+  if (process.env.NODE_ENV === 'production' && (secret === DEV_JWT_SECRET || secret.length < 32)) {
+    throw new Error('JWT_SECRET must be set to a private value of at least 32 characters in production.');
+  }
+  return secret;
+}
+
 export const env = {
   nodeEnv: process.env.NODE_ENV ?? 'development',
   port: Number(process.env.PORT ?? 3000),
@@ -19,8 +33,7 @@ export const env = {
     database: required('DB_NAME', 'drms'),
   },
 
-  // Development default only. Set JWT_SECRET in the environment for anything real.
-  jwtSecret: required('JWT_SECRET', 'dev-only-secret-change-me-in-production-0123456789'),
+  jwtSecret: jwtSecret(),
   sessionHours: Number(process.env.SESSION_HOURS ?? 12),
 
   /** Serve the built Angular app from the API process (single origin). */

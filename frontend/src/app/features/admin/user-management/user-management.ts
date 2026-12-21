@@ -29,6 +29,9 @@ export class UserManagement {
   readonly pending = signal<AdminUser[]>([]);
   readonly counts = signal<Record<string, number>>({});
   readonly total = signal(0);
+  readonly pendingTotal = signal(0);
+  readonly page = signal(1);
+  readonly pageSize = 50;
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
   readonly busy = signal<number | null>(null);
@@ -51,7 +54,7 @@ export class UserManagement {
         firstValueFrom(this.api.get<any>('/users', {
           role: this.roleFilter() || undefined,
           q: this.search || undefined,
-          pageSize: 50,
+          page: this.page(), pageSize: this.pageSize,
         })),
         firstValueFrom(this.api.get<any>('/users', { approvalStatus: 'PENDING', pageSize: 20 })),
       ]);
@@ -59,6 +62,7 @@ export class UserManagement {
       this.total.set(all.total ?? 0);
       this.counts.set(all.counts ?? {});
       this.pending.set(pend.items ?? []);
+      this.pendingTotal.set(pend.total ?? 0);
     } catch (e) {
       this.error.set((e as ApiError).message ?? 'Could not load users.');
     } finally {
@@ -69,10 +73,18 @@ export class UserManagement {
   /** Debounced so a search does not fire a request on every keystroke. */
   onSearch(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.load(), 350);
+    this.searchTimer = setTimeout(() => { this.page.set(1); this.load(); }, 350);
   }
 
-  setRole(r: string): void { this.roleFilter.set(r); this.load(); }
+  setRole(r: string): void { this.roleFilter.set(r); this.page.set(1); this.load(); }
+
+  get totalPages(): number { return Math.max(1, Math.ceil(this.total() / this.pageSize)); }
+
+  goPage(p: number): void {
+    if (p < 1 || p > this.totalPages) return;
+    this.page.set(p);
+    this.load();
+  }
 
   async decide(u: AdminUser, decision: 'APPROVE' | 'REJECT'): Promise<void> {
     this.busy.set(u.id);

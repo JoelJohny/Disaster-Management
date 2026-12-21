@@ -6,7 +6,7 @@ export interface RequestItem {
   id: number; reference: string; categoryCode: string; categoryName: string;
   urgency: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
   status: 'SUBMITTED' | 'ASSIGNED' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED';
-  description: string; locationText: string; district: string; peopleCount: number;
+  description: string; locationText: string | null; district: string; peopleCount: number;
   source: string; submittedAt: string; completedAt: string | null;
   disasterTitle: string | null; distanceKm: number | null;
   locationSource: 'GPS' | 'PIN' | 'DISTRICT';
@@ -23,8 +23,11 @@ export interface RequestItem {
 
 export interface TimelineEvent {
   id: number; fromStatus: string | null; toStatus: string;
-  actorName: string; actorRole: string; reason: string | null; occurredAt: string;
+  actorName: string | null; actorRole: string; reason: string | null; occurredAt: string;
 }
+
+/** The ALL pill: every status under the other filters, not only the one selected. */
+export const sumCounts = (c: Record<string, number>) => Object.values(c).reduce((a, b) => a + b, 0);
 
 export type Scope = 'mine' | 'available' | 'assigned' | 'all';
 

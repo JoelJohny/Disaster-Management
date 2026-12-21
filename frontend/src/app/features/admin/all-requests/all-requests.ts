@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { Api, type ApiError } from '../../../core/services/api';
-import { RequestsStore, type RequestItem } from '../../../core/services/requests.store';
+import { RequestsStore, sumCounts, type RequestItem } from '../../../core/services/requests.store';
 import { ReferenceStore } from '../../../core/services/reference.store';
 import { ToastService } from '../../../core/services/toast';
 import { StatePanel } from '../../../shared/state-panel';
@@ -51,7 +51,10 @@ export class AllRequests {
   readonly label = label;
   readonly when = when;
 
-  constructor() { this.ref.load(); this.load(); }
+  /** This screen pages by 25; the shared store's own size is for other screens. */
+  readonly pageSize = 25;
+
+  constructor() { this.ref.load(); this.store.page.set(1); this.load(); }
 
   load(): void {
     const f = this.active();
@@ -60,25 +63,26 @@ export class AllRequests {
       categoryCode: this.category() || undefined,
       urgency: this.urgency() || undefined,
       q: this.search || undefined,
-      pageSize: 25,
+      pageSize: this.pageSize,
     });
   }
 
   setFilter(f: Filter): void { this.active.set(f); this.store.page.set(1); this.load(); }
-  setCategory(c: string): void { this.category.set(c); this.load(); }
-  setUrgency(u: string): void { this.urgency.set(u); this.load(); }
+  // Any change of filter starts again from page 1: page 2 of a narrower list may not exist.
+  setCategory(c: string): void { this.category.set(c); this.store.page.set(1); this.load(); }
+  setUrgency(u: string): void { this.urgency.set(u); this.store.page.set(1); this.load(); }
 
   onSearch(): void {
     if (this.searchTimer) clearTimeout(this.searchTimer);
-    this.searchTimer = setTimeout(() => this.load(), 350);
+    this.searchTimer = setTimeout(() => { this.store.page.set(1); this.load(); }, 350);
   }
 
   countFor(f: Filter): number {
-    return f === 'ALL' ? this.store.total() : (this.store.counts()[f] ?? 0);
+    return f === 'ALL' ? sumCounts(this.store.counts()) : (this.store.counts()[f] ?? 0);
   }
 
   get totalPages(): number {
-    return Math.max(1, Math.ceil(this.store.total() / this.store.pageSize()));
+    return Math.max(1, Math.ceil(this.store.total() / this.pageSize));
   }
 
   goPage(p: number): void {

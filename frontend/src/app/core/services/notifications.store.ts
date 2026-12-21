@@ -11,7 +11,7 @@ export interface Notification {
  * Polling, not WebSockets.
  *
  * Correctness here comes from a database constraint, not from a socket, so a
- * 20-second poll is sufficient and costs a fraction of the complexity. The
+ * 15-second poll is sufficient and costs a fraction of the complexity. The
  * upgrade path to server-sent events is one day of work and no data change.
  */
 @Injectable({ providedIn: 'root' })
@@ -32,14 +32,19 @@ export class NotificationStore {
     } catch { /* a failed poll is not worth surfacing */ }
   }
 
-  startPolling(ms = 20_000): void {
-    this.refresh();
+  private readonly onVisibility = () => { if (!document.hidden) this.refresh(); };
+
+  /** Every `ms` while the tab is visible. A hidden tab asks nothing, and catches up the moment it is shown. */
+  startPolling(ms = 15_000): void {
     this.stopPolling();
-    this.timer = setInterval(() => this.refresh(), ms);
+    this.refresh();
+    this.timer = setInterval(() => { if (!document.hidden) this.refresh(); }, ms);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   stopPolling(): void {
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
+    document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
   async markAllRead(): Promise<void> {
