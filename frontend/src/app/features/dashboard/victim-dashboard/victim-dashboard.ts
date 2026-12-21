@@ -155,7 +155,8 @@ export class VictimDashboard {
       }
       this.sosOpen.set(false);
       this.toast.error('SOS sent', `${r.reference} was filed as a critical rescue request ` +
-        (point ? `${point.how}.` : `at the centre of ${user.district} — add your landmark on the request page.`));
+        (point ? `${point.how}.` : `at the centre of ${user.district}. Keep your phone on: ` +
+          `the volunteer who accepts it will call you to find out exactly where you are.`));
       this.router.navigate(['/requests', r.id]);
     } catch (e) {
       this.toast.error('Could not send SOS', (e as ApiError).message);

@@ -50,7 +50,8 @@ export function toDto(row: repo.RequestRow, viewer: AuthUser): RequestDto {
     urgency: row.urgency,
     status: row.status,
     description: row.description,
-    locationText: row.location_text,
+    // The typed landmark is often the address itself, so it waits for acceptance too.
+    locationText: maySeeVictim ? row.location_text : null,
     district: row.district,
     peopleCount: row.people_count,
     source: row.source,
@@ -134,6 +135,10 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
   // The account always has a phone number, which is why SOS can post without one.
   const contactPhone = input.contactPhone ?? user.phone;
 
+  // Numbering is serialised by a named lock, held until the commit: two submissions
+  // in the same instant would otherwise read the same maximum, and the unique index
+  // would turn one of them, perhaps an SOS, into a 500. Retrying instead needs one
+  // attempt per simultaneous submission, which a flood exhausts.
   return tx(async c => {
     const reference = await repo.nextReference(c);
 
@@ -158,7 +163,7 @@ export async function create(user: AuthUser, input: CreateRequestBody) {
     });
 
     return { id, reference };
-  });
+  }, 'request_reference');
 }
 
 /**
@@ -200,7 +205,7 @@ async function alertMatchingVolunteers(
     if (km > v.service_radius_km) continue;
     await repo.addNotification(
       c, v.id, 'REQUEST_MATCH', 'A request matches your skills',
-      `${v.category_name} (${r.urgency.toLowerCase()}), about ${Math.max(1, Math.round(km))} km away. ` +
+      `${r.reference}: ${v.category_name} (${r.urgency.toLowerCase()}), about ${Math.max(1, Math.round(km))} km away. ` +
       `Your skills: ${v.skills}.`,
       `/requests/${r.id}`,
     );
@@ -221,13 +226,17 @@ async function alertMatchingVolunteers(
  *     the database still refuses the second active assignment with errno 1062.
  *
  * Step 1 gives a good message. Step 2 is what makes the rule TRUE.
+ *
+ * `dispatcher` is the administrator when this is an assignment rather than a
+ * volunteer accepting: they are recorded as the one who made it happen.
  */
-export async function claim(user: AuthUser, requestId: number) {
+export async function claim(user: AuthUser, requestId: number, dispatcher?: AuthUser) {
+  const actor = dispatcher ?? user;
   try {
     return await tx(async c => {
       // SELECT ... FOR UPDATE serialises concurrent claimers on this row.
       const [rows]: any = await c.execute(
-        'SELECT id, status, user_id FROM requests WHERE id = ? FOR UPDATE',
+        'SELECT id, status, user_id, reference FROM requests WHERE id = ? FOR UPDATE',
         [requestId],
       );
       const req = rows[0];
@@ -252,14 +261,19 @@ export async function claim(user: AuthUser, requestId: number) {
       );
 
       const [ins]: any = await c.execute(
-        `INSERT INTO assignments (request_id, volunteer_id, status) VALUES (?, ?, 'ASSIGNED')`,
-        [requestId, user.id],
+        `INSERT INTO assignments (request_id, volunteer_id, status, assigned_by)
+         VALUES (?, ?, 'ASSIGNED', ?)`,
+        [requestId, user.id, dispatcher?.id ?? null],
       );
 
-      await repo.addStatusEvent(c, requestId, 'SUBMITTED', 'ASSIGNED', user.id, user.role);
+      await repo.addStatusEvent(c, requestId, 'SUBMITTED', 'ASSIGNED', actor.id, actor.role,
+        dispatcher ? `Assigned to ${user.fullName}` : undefined);
       await repo.addNotification(
         c, req.user_id, 'REQUEST_ASSIGNED', 'Volunteer assigned',
-        `${user.fullName} has accepted your request.`, '/victim/my-requests',
+        dispatcher
+          ? `${user.fullName} has been assigned to your request ${req.reference}.`
+          : `${user.fullName} has accepted your request ${req.reference}.`,
+        `/requests/${requestId}`,
       );
       // Accepting a request discloses the victim's name, phone and address.
       await repo.addAudit(c, user.id, 'request.claim', 'request', requestId, true,
@@ -341,7 +355,7 @@ export async function updateAssignment(
       await repo.addStatusEvent(c, a.request_id, from, 'COMPLETED', user.id, user.role);
       await repo.addNotification(
         c, a.victim_id, 'REQUEST_COMPLETED', 'Request completed',
-        `${a.reference} was completed. You can now leave feedback.`, '/victim/my-requests',
+        `${a.reference} was completed. You can now leave feedback.`, `/requests/${a.request_id}`,
       );
       await repo.addAudit(c, user.id, 'assignment.complete', 'request', a.request_id, false,
         `${a.reference}, ${input.hoursLogged ?? 0} h`);
@@ -359,6 +373,12 @@ export async function updateAssignment(
       await c.execute(`UPDATE requests SET status='SUBMITTED' WHERE id=?`, [a.request_id]);
       await repo.addStatusEvent(c, a.request_id, from, 'SUBMITTED', user.id, user.role,
         'Released back to the pool');
+      // Their last notification said someone was coming; that is no longer true.
+      await repo.addNotification(
+        c, a.victim_id, 'REQUEST_RELEASED', 'Volunteer released your request',
+        `${a.reference} is back in the pool, so another volunteer can accept it.`,
+        `/requests/${a.request_id}`,
+      );
       await repo.addAudit(c, user.id, 'assignment.release', 'request', a.request_id, false, a.reference);
       return { status: 'SUBMITTED' };
     }
@@ -370,7 +390,7 @@ export async function updateAssignment(
 export async function cancel(user: AuthUser, requestId: number, reason?: string) {
   return tx(async c => {
     const [rows]: any = await c.execute(
-      'SELECT id, status, user_id FROM requests WHERE id = ? FOR UPDATE',
+      'SELECT id, status, user_id, reference FROM requests WHERE id = ? FOR UPDATE',
       [requestId],
     );
     const r = rows[0];
@@ -384,6 +404,21 @@ export async function cancel(user: AuthUser, requestId: number, reason?: string)
       `UPDATE requests SET status='CANCELLED', cancelled_at=UTC_TIMESTAMP(3) WHERE id=?`,
       [requestId],
     );
+    // A volunteer on the way must be stood down, or the task stays on their
+    // list for ever with buttons that can only fail.
+    const [active]: any = await c.execute(
+      `SELECT id, volunteer_id FROM assignments
+        WHERE request_id = ? AND status IN ('ASSIGNED','IN_PROGRESS') FOR UPDATE`,
+      [requestId],
+    );
+    for (const a of active) {
+      await c.execute(
+        `UPDATE assignments SET status='RELEASED', released_at=UTC_TIMESTAMP(3) WHERE id=?`, [a.id]);
+      await repo.addNotification(
+        c, a.volunteer_id, 'REQUEST_CANCELLED', 'Request cancelled',
+        `${r.reference} was cancelled, so you no longer need to go.`, '/volunteer/my-tasks',
+      );
+    }
     await repo.addStatusEvent(c, requestId, r.status, 'CANCELLED', user.id, user.role, reason);
     await repo.addAudit(c, user.id, 'request.cancel', 'request', requestId, false, reason);
     return { status: 'CANCELLED' };

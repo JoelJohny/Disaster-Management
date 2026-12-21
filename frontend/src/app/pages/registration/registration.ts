@@ -76,8 +76,9 @@ export class Registration {
   errorFor(name: string): string {
     const c = this.form.get(name)!;
     if (c.hasError('server')) return c.getError('server');
+    // requiredTrue reports itself as 'required', so the checkbox is told apart by name.
+    if (name === 'acceptTerms' && c.hasError('required')) return 'You must accept the terms to continue';
     if (c.hasError('required')) return 'This field is required';
-    if (c.hasError('requiredTrue')) return 'You must accept the terms to continue';
     if (c.hasError('email')) return 'Enter a valid email address';
     if (c.hasError('minlength')) {
       return name === 'password' ? 'At least 8 characters' : 'Too short';

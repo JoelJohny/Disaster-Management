@@ -1,6 +1,6 @@
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { RequestsStore } from '../../../core/services/requests.store';
+import { RequestsStore, sumCounts } from '../../../core/services/requests.store';
 import { StatePanel } from '../../../shared/state-panel';
 import { STATUS_CLASS, URGENCY_CLASS, label, when } from '../../../shared/ui';
 
@@ -24,7 +24,7 @@ export class RequestStatus {
   readonly label = label;
   readonly when = when;
 
-  constructor() { this.load(); }
+  constructor() { this.store.page.set(1); this.load(); }
 
   load(): void {
     const f = this.active();
@@ -42,7 +42,7 @@ export class RequestStatus {
    * they stay correct across pagination instead of only describing this page.
    */
   countFor(f: Filter): number {
-    return f === 'ALL' ? this.store.total() : (this.store.counts()[f] ?? 0);
+    return f === 'ALL' ? sumCounts(this.store.counts()) : (this.store.counts()[f] ?? 0);
   }
 
   get totalPages(): number {

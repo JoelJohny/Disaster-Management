@@ -55,6 +55,13 @@ const MATCH_SQL = `(
       JOIN skills s            ON s.id = cs.skill_id
      WHERE cs.category_id = r.category_id)`;
 
+/**
+ * The request's point snapped to a 0.01° grid (about 1 km) for list distances.
+ * The caller chooses the origin, so exact distances from three chosen origins
+ * would locate a household to metres before anyone has accepted it.
+ */
+export const COARSE_POINT = 'POINT(ROUND(r.longitude, 2), ROUND(r.latitude, 2))';
+
 /** Build a SELECT over REQUEST_FROM, optionally with distance and skill-match columns. */
 const requestSelect = (distanceExpr = 'NULL', matchExpr = 'NULL') =>
   `SELECT ${REQUEST_COLS}, ${distanceExpr} AS distance_km, ${matchExpr} AS matched_skills ${REQUEST_FROM}`;
@@ -139,13 +146,20 @@ function filterClause(f: ListFilters): { sql: string; params: any[] } {
   if (f.categoryCode) { parts.push('c.code = ?');     params.push(f.categoryCode); }
   if (f.urgency)      { parts.push('r.urgency = ?');  params.push(f.urgency); }
   if (f.search) {
-    parts.push('(r.reference LIKE ? OR r.location_text LIKE ? OR victim.full_name LIKE ?)');
     const like = `%${f.search}%`;
-    params.push(like, like, like);
+    // In the open pool nobody has accepted yet, so searching by name or address
+    // would reveal what the cards withhold: the reference is the only key there.
+    if (f.scope === 'available') {
+      parts.push('r.reference LIKE ?');
+      params.push(like);
+    } else {
+      parts.push('(r.reference LIKE ? OR r.location_text LIKE ? OR victim.full_name LIKE ?)');
+      params.push(like, like, like);
+    }
   }
   // Within the volunteer's radius of the origin (their position or district).
   if (f.withinKm != null && f.originLat != null && f.originLng != null) {
-    parts.push('ST_Distance_Sphere(POINT(?, ?), POINT(r.longitude, r.latitude)) <= ?');
+    parts.push(`ST_Distance_Sphere(POINT(?, ?), ${COARSE_POINT}) <= ?`);
     params.push(f.originLng, f.originLat, f.withinKm * 1000);
   }
   // Only requests at least one of the volunteer's skills helps with.
@@ -168,7 +182,7 @@ export async function list(f: ListFilters) {
   // metres and takes POINT(longitude, latitude) — in that order.
   const hasOrigin = f.originLat != null && f.originLng != null;
   const distanceExpr = hasOrigin
-    ? 'ROUND(ST_Distance_Sphere(POINT(?, ?), POINT(r.longitude, r.latitude)) / 1000, 1)'
+    ? `ROUND(ST_Distance_Sphere(POINT(?, ?), ${COARSE_POINT}) / 1000, 1)`
     : 'NULL';
   const distParams = hasOrigin ? [f.originLng, f.originLat] : [];
 
@@ -232,24 +246,19 @@ export async function list(f: ListFilters) {
  * collides the moment the sequence has any gap — and the seed deliberately has
  * gaps, so COUNT(*)+1 produced a reference the seed already held.
  *
- * Called inside the caller's transaction, so two simultaneous submissions
- * cannot both read the same maximum.
+ * Only correct under create()'s named lock: without it two submissions in the
+ * same instant read the same maximum. (A locking read here would also work, but
+ * it locks every row of the year and stalls each claim and update behind it.)
  */
-export async function nextReference(c?: PoolConnection): Promise<string> {
+export async function nextReference(c: PoolConnection): Promise<string> {
   const year = new Date().getUTCFullYear();
-  const sql = `SELECT COALESCE(MAX(CAST(SUBSTRING(reference, 10) AS UNSIGNED)), 0) + 1 AS n
-                 FROM requests
-                WHERE reference LIKE ?`;
-  const params = [`REQ-${year}-%`];
-
-  let n: number;
-  if (c) {
-    const [rows]: any = await c.execute(sql, params);
-    n = Number(rows[0]?.n ?? 1);
-  } else {
-    const row = await q1<{ n: number }>(sql, params);
-    n = Number(row?.n ?? 1);
-  }
+  const [rows]: any = await c.execute(
+    `SELECT COALESCE(MAX(CAST(SUBSTRING(reference, 10) AS UNSIGNED)), 0) + 1 AS n
+       FROM requests
+      WHERE reference LIKE ?`,
+    [`REQ-${year}-%`],
+  );
+  const n = Number(rows[0]?.n ?? 1);
   return `REQ-${year}-${String(n).padStart(6, '0')}`;
 }
 
@@ -276,7 +285,7 @@ export const findCoveringDisaster = (lat: number, lng: number) =>
 export const timeline = (requestId: number) =>
   q<any>(
     `SELECT e.id, e.from_status, e.to_status, e.reason, e.occurred_at,
-            e.actor_role, u.full_name AS actor_name
+            e.actor_id, e.actor_role, u.full_name AS actor_name
        FROM request_status_events e
        JOIN users u ON u.id = e.actor_id
       WHERE e.request_id = ?

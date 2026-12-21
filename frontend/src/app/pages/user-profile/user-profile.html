@@ -114,7 +114,8 @@
         <h2 class="text-sm font-semibold text-gray-900">Skills and service radius</h2>
         <p class="mt-0.5 mb-4 text-xs text-gray-500">
           You are alerted to new requests your skills suit within this distance of
-          {{ u.district }}, and they are marked for you in the queue.
+          {{ u.homeLocation ? 'your saved base' : 'the centre of ' + u.district }}, and they are
+          marked for you in the queue.
         </p>
 
         <div class="mb-5 flex flex-wrap gap-2">
@@ -132,7 +133,7 @@
         <label for="radius" class="mb-1.5 block text-sm font-semibold text-gray-800">
           How far will you travel? <span class="font-normal text-gray-500">{{ radius() }} km</span>
         </label>
-        <input id="radius" type="range" min="1" max="100" [value]="radius()"
+        <input id="radius" type="range" min="1" max="200" [value]="radius()"
                (input)="setRadius($any($event.target).value)" class="mb-5 w-full accent-blue-800">
 
         <button type="button" (click)="saveVolunteer()" [disabled]="volunteerBusy()"

@@ -102,7 +102,7 @@ export class SubmitRequest {
     location: this.fb.group({
       district: ['', Validators.required],
       locationText: ['', [Validators.required, Validators.minLength(3)]],
-      peopleCount: [1, [Validators.required, Validators.min(1), Validators.max(999)]],
+      peopleCount: [1, [Validators.required, Validators.min(1), Validators.max(999), Validators.pattern(/^\d+$/)]],
     }),
     describe: this.fb.group({
       description: ['', [Validators.required, Validators.minLength(10)]],
@@ -253,6 +253,7 @@ export class SubmitRequest {
     }
     if (c.hasError('min')) return 'At least 1 person';
     if (c.hasError('max')) return 'That is more than this form can handle — please call the helpline';
+    if (c.hasError('pattern')) return 'Enter a whole number';
     return '';
   }
 
@@ -315,7 +316,7 @@ export class SubmitRequest {
     } catch (e) {
       const err = e as ApiError;
       if (err.fieldErrors) {
-        const fields = Object.keys(err.fieldErrors);
+        const fieldErrors: [string, string][] = [];
         for (const [field, msg] of Object.entries(err.fieldErrors)) {
           if (PIN_FIELDS.includes(field)) {
             // Not a control the victim can correct: lift the pin and say why.
@@ -323,16 +324,24 @@ export class SubmitRequest {
             this.locationNote.set(`${msg} Place the pin again, or submit with the district only.`);
             continue;
           }
-          const path = SERVER_PATH[field] ?? field;
-          this.form.get(path)?.setErrors({ server: msg });
+          fieldErrors.push([SERVER_PATH[field] ?? field, msg]);
         }
-        if (fields.every(f => PIN_FIELDS.includes(f))) {
+        if (!fieldErrors.length) {
           this.step.set(2);
           this.banner.set(this.locationNote());
         } else {
           this.banner.set('Please correct the highlighted answers.');
-          // Jump back to whichever step now holds an error.
-          for (const s of [1, 2, 3]) if (this.groupFor(s).invalid) { this.step.set(s); break; }
+          // Jump back to the first step holding an error. Its inputs re-register
+          // when it renders, which re-validates them and would wipe an error set
+          // now, so the errors go on once that has happened.
+          const stepOf = (p: string) => p.startsWith('details.') ? 1 : p.startsWith('location.') ? 2 : 3;
+          this.step.set(Math.min(...fieldErrors.map(([p]) => stepOf(p))));
+          setTimeout(() => {
+            for (const [path, msg] of fieldErrors) {
+              this.form.get(path)?.setErrors({ server: msg });
+              this.form.get(path)?.markAsTouched();
+            }
+          });
         }
       } else {
         this.banner.set(err.message ?? 'Could not submit your request.');

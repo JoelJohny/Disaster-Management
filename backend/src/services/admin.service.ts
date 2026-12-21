@@ -1,6 +1,6 @@
 import { q, q1, exec, tx } from '../db/pool.js';
 import { badRequest, notFound } from '../lib/errors.js';
-import { addAudit, addNotification, DISASTER_STATE_SQL } from '../repositories/requests.repo.js';
+import { addAudit, addNotification, COARSE_POINT, DISASTER_STATE_SQL } from '../repositories/requests.repo.js';
 import { coordsFor, originFor } from '../lib/geo.js';
 import type { AuthUser } from '../middleware/auth.js';
 
@@ -139,6 +139,11 @@ export const toDisasterDto = (d: any) => ({
   requestCount: d.request_count != null ? Number(d.request_count) : undefined,
 });
 
+// A date-only field is that day in Kerala, from its first moment to its last.
+// Read as UTC midnight, an event "starting today" stayed UPCOMING until 05:30 IST.
+const dayStart = (d: string) => new Date(`${d}T00:00:00+05:30`);
+const dayEnd = (d: string) => new Date(`${d}T23:59:59.999+05:30`);
+
 export async function createDisaster(admin: AuthUser, input: any) {
   const { lat, lng } = coordsFor(input.district);
   const res = await exec(
@@ -148,7 +153,7 @@ export async function createDisaster(admin: AuthUser, input: any) {
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [input.title, input.type, input.severity, input.district, lat, lng, input.radiusKm,
      input.helplineNumber ?? null, input.description ?? null,
-     new Date(input.startDate), input.endDate ? new Date(input.endDate) : null],
+     dayStart(input.startDate), input.endDate ? dayEnd(input.endDate) : null],
   );
   await addAudit(null, admin.id, 'disaster.create', 'disaster', res.insertId, false, input.title);
   const row = await q1<any>(
@@ -167,7 +172,7 @@ export async function updateDisaster(admin: AuthUser, id: number, input: any) {
       WHERE id = ?`,
     [input.title, input.type, input.severity, input.district, lat, lng, input.radiusKm,
      input.helplineNumber ?? null, input.description ?? null,
-     new Date(input.startDate), input.endDate ? new Date(input.endDate) : null, id],
+     dayStart(input.startDate), input.endDate ? dayEnd(input.endDate) : null, id],
   );
   if (res.affectedRows !== 1) throw notFound('Event not found.');
   await addAudit(null, admin.id, 'disaster.update', 'disaster', id, false, input.title);
@@ -289,7 +294,7 @@ export async function volunteerDashboard(user: AuthUser) {
                            WHERE cs.category_id = r.category_id)) AS matching
          FROM requests r
         WHERE r.status = 'SUBMITTED'
-          AND ST_Distance_Sphere(POINT(?, ?), POINT(r.longitude, r.latitude)) <= ?`,
+          AND ST_Distance_Sphere(POINT(?, ?), ${COARSE_POINT}) <= ?`,
       [user.id, lng, lat, radiusM]),
     q1<{ n: number }>(
       `SELECT COUNT(*) n FROM assignments

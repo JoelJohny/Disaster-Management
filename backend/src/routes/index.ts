@@ -54,7 +54,12 @@ api.post('/auth/login', authLimiter, validateBody(LoginBody), h(async (req, res)
 }));
 
 api.post('/auth/logout', h(async (req, res) => {
-  if (req.user) await repo.addAudit(null, req.user.id, 'auth.logout', 'user', req.user.id);
+  if (req.user) {
+    // Revoke the token itself, not just the cookie: a copied cookie must die too.
+    // shortcut: this signs the user out on every device, until sessions are tracked one by one.
+    await q('UPDATE users SET token_version = token_version + 1 WHERE id = ?', [req.user.id]);
+    await repo.addAudit(null, req.user.id, 'auth.logout', 'user', req.user.id);
+  }
   res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: undefined });
   res.json({ ok: true });
 }));
@@ -205,11 +210,14 @@ api.get('/requests/:id', h(async (req, res) => {
     row.matched_skills = m.length ? m.join('|') : null;
   }
 
+  const request = reqs.toDto(row, u);
   res.json({
-    request: reqs.toDto(row, u),
+    request,
     timeline: (await repo.timeline(row.id)).map((e: any) => ({
       id: e.id, fromStatus: e.from_status, toStatus: e.to_status,
-      actorName: e.actor_name, actorRole: e.actor_role, reason: e.reason,
+      // The victim's own entries would name them before acceptance.
+      actorName: !request.victim && e.actor_id === row.victim_id ? null : e.actor_name,
+      actorRole: e.actor_role, reason: e.reason,
       occurredAt: new Date(e.occurred_at).toISOString(),
     })),
   });
@@ -289,7 +297,8 @@ api.post('/requests/:id/assign', requireRole('ADMIN'), h(async (req, res) => {
   const v = await q1<any>(
     `SELECT u.id, u.full_name, u.role, u.phone, u.email, u.district, vp.approval_status
        FROM users u JOIN volunteer_profiles vp ON vp.user_id = u.id
-      WHERE u.id = ? AND u.role = 'VOLUNTEER' AND vp.approval_status = 'APPROVED'`,
+      WHERE u.id = ? AND u.role = 'VOLUNTEER' AND vp.approval_status = 'APPROVED'
+        AND u.is_active = TRUE`,
     [volunteerId],
   );
   if (!v) throw badRequest('That volunteer is not available for assignment.');
@@ -299,6 +308,7 @@ api.post('/requests/:id/assign', requireRole('ADMIN'), h(async (req, res) => {
     { id: v.id, role: 'VOLUNTEER', fullName: v.full_name, email: v.email,
       phone: v.phone, district: v.district, approvalStatus: 'APPROVED' },
     requestId,
+    me(req),
   );
   // claim() audits the volunteer receiving the contact details; this records
   // that it was an administrator who made the decision.

@@ -37,7 +37,7 @@
               <span class="absolute -left-[31px] top-1 h-2.5 w-2.5 rounded-full ring-2 ring-white"
                     [class]="last ? 'bg-red-600' : 'bg-blue-700'"></span>
               <p class="text-sm font-semibold text-gray-900">{{ label(e.toStatus) }}</p>
-              <p class="text-xs text-gray-600">by {{ e.actorName }} ({{ label(e.actorRole) }})</p>
+              <p class="text-xs text-gray-600">by {{ e.actorName ?? 'the person who asked for help' }} ({{ label(e.actorRole) }})</p>
               @if (e.reason) { <p class="mt-0.5 text-xs italic text-gray-500">{{ e.reason }}</p> }
               <p class="mt-0.5 text-xs text-gray-400">{{ dateTime(e.occurredAt) }}</p>
             </li>
@@ -57,7 +57,7 @@
         <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt class="text-gray-500">Type</dt>        <dd class="font-medium">{{ r.categoryName }}</dd>
           <dt class="text-gray-500">Urgency</dt>     <dd class="font-medium">{{ label(r.urgency) }}</dd>
-          <dt class="text-gray-500">Location</dt>    <dd class="font-medium">{{ r.locationText }}</dd>
+          <dt class="text-gray-500">Location</dt>    <dd class="font-medium">{{ r.locationText ?? 'Shared when you accept' }}</dd>
           <dt class="text-gray-500">District</dt>    <dd class="font-medium">{{ r.district }}</dd>
           <dt class="text-gray-500">People</dt>      <dd class="font-medium">{{ r.peopleCount }}</dd>
           <dt class="text-gray-500">Submitted</dt>   <dd class="font-medium">{{ dateTime(r.submittedAt) }}</dd>

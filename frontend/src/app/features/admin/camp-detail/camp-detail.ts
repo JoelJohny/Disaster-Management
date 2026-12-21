@@ -190,6 +190,10 @@ export class CampDetail {
         const created = await firstValueFrom(this.api.post<Item>('/items', this.newItem));
         this.items.update(list => [...list, created]);
         itemId = created.id;
+        // It exists now: should the stock line below be refused, a retry must
+        // pick it from the catalogue, not try to create it a second time.
+        this.newLine.itemId = created.id;
+        this.creatingItem.set(false);
       }
       if (!itemId) { this.dialogError.set('Choose an item.'); return; }
       const r = await firstValueFrom(this.api.post<CampData>(`/camps/${this.campId}/stock-lines`,

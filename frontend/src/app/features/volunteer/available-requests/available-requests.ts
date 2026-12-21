@@ -107,7 +107,7 @@ export class AvailableRequests {
     this.store.load('available', {
       sort: this.sort(),
       categoryCode: this.category() || undefined,
-      pageSize: 50,
+      page: 1, pageSize: 50,
       nearLat: o?.latitude,
       nearLng: o?.longitude,
       matchOnly: this.matchOnly() ? 'true' : undefined,

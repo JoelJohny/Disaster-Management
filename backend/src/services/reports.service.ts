@@ -294,8 +294,9 @@ export async function auditLog(f: {
     const like = `%${f.q}%`;
     params.push(like, like, like, like);
   }
-  if (f.from) { parts.push('a.occurred_at >= ?'); params.push(`${f.from} 00:00:00`); }
-  if (f.to)   { parts.push('a.occurred_at < ? + INTERVAL 1 DAY'); params.push(`${f.to} 00:00:00`); }
+  // The dates are days in Kerala; occurred_at is UTC. Date objects are sent as UTC.
+  if (f.from) { parts.push('a.occurred_at >= ?'); params.push(new Date(`${f.from}T00:00:00+05:30`)); }
+  if (f.to)   { parts.push('a.occurred_at < ? + INTERVAL 1 DAY'); params.push(new Date(`${f.to}T00:00:00+05:30`)); }
   const where = `WHERE ${parts.join(' AND ')}`;
 
   const [rows, total] = await Promise.all([

@@ -90,7 +90,7 @@
                             class="rounded-lg bg-blue-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-900">Receive</button>
                   }
                   @if (d.canCancel) {
-                    <button type="button" (click)="cancel(d)"
+                    <button type="button" (click)="cancelling.set(d)"
                             class="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-gray-50">Cancel</button>
                   }
                   <a [routerLink]="['/admin/donations', d.id]"
@@ -218,3 +218,8 @@
     </form>
   </div>
 }
+
+<app-confirm-dialog [open]="cancelling() !== null" title="Cancel this pledge?" confirmLabel="Yes, cancel it"
+                    [danger]="true" (confirmed)="cancel()" (cancelled)="cancelling.set(null)">
+  {{ cancelling()?.reference }} will be withdrawn and can no longer be received.
+</app-confirm-dialog>

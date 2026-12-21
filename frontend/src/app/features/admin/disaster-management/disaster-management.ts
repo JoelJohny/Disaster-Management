@@ -9,6 +9,10 @@ import { StatePanel } from '../../../shared/state-panel';
 import { ConfirmDialog } from '../../../shared/confirm-dialog';
 import { STATUS_CLASS, label } from '../../../shared/ui';
 
+/** The calendar day (YYYY-MM-DD) in Kerala, which is what the server reads a date field as. */
+const keralaDate = (d: Date | string) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(d));
+
 @Component({
   selector: 'app-disaster-management',
   imports: [ReactiveFormsModule, StatePanel, DatePipe, ConfirmDialog],
@@ -63,7 +67,7 @@ export class DisasterManagement {
   openCreate(): void {
     this.editing.set(null);
     this.form.reset({ type: 'Flood', severity: 'HIGH', radiusKm: 25, helplineNumber: '1077' });
-    this.form.patchValue({ startDate: new Date().toISOString().slice(0, 10) });
+    this.form.patchValue({ startDate: keralaDate(new Date()) });
     this.creating.set(true);
   }
 
@@ -72,7 +76,7 @@ export class DisasterManagement {
     this.form.reset({
       title: d.title, type: d.type, severity: d.severity, district: d.district,
       radiusKm: d.radiusKm, helplineNumber: d.helplineNumber ?? '', description: d.description ?? '',
-      startDate: d.startDate.slice(0, 10), endDate: d.endDate ? d.endDate.slice(0, 10) : '',
+      startDate: keralaDate(d.startDate), endDate: d.endDate ? keralaDate(d.endDate) : '',
     });
     this.creating.set(true);
   }
@@ -120,7 +124,10 @@ export class DisasterManagement {
       this.form.reset({ type: 'Flood', severity: 'HIGH', radiusKm: 25, helplineNumber: '1077' });
       this.load();
     } catch (e) {
-      this.toast.error(editing ? 'Could not update event' : 'Could not create event', (e as ApiError).message);
+      const err = e as ApiError;
+      // Say which rule was broken (e.g. the end date), not just that one was.
+      this.toast.error(editing ? 'Could not update event' : 'Could not create event',
+        Object.values(err.fieldErrors ?? {})[0] ?? err.message);
     } finally {
       this.busy.set(false);
     }
